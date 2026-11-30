@@ -23,7 +23,7 @@ db.exec(`
     user_id INTEGER NOT NULL REFERENCES users(id),
     date TEXT NOT NULL,
     amount REAL NOT NULL,
-    category TEXT NOT NULL,
+    category TEXT NOT NULL DEFAULT 'Other',
     remarks TEXT,
     status TEXT NOT NULL DEFAULT 'pending' CHECK (status IN ('pending', 'approved', 'rejected')),
     manager_remarks TEXT,
@@ -31,6 +31,16 @@ db.exec(`
     decided_at TEXT,
     created_at TEXT NOT NULL DEFAULT (datetime('now'))
   );
+`);
+
+const expenseColumns = db.pragma('table_info(expenses)');
+if (!expenseColumns.some((column) => column.name === 'category')) {
+  db.exec("ALTER TABLE expenses ADD COLUMN category TEXT NOT NULL DEFAULT 'Other'");
+}
+db.exec(`
+  UPDATE expenses
+  SET category = 'Other'
+  WHERE category IS NULL OR trim(category) = ''
 `);
 
 export default db;

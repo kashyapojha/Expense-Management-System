@@ -1,3 +1,5 @@
+export const EXPENSE_CATEGORIES = ['Travel', 'Food', 'Accommodation', 'Office', 'Other'];
+
 function localDateString(date) {
   const year = date.getFullYear();
   const month = String(date.getMonth() + 1).padStart(2, '0');
@@ -15,7 +17,15 @@ function isValidCalendarDate(year, month, day) {
   return day >= 1 && day <= daysInMonth;
 }
 
-export function validateExpense({ date, amount, remarks }) {
+export function isValidDateString(value) {
+  if (typeof value !== 'string' || !/^\d{4}-\d{2}-\d{2}$/.test(value)) {
+    return false;
+  }
+  const [year, month, day] = value.split('-').map(Number);
+  return isValidCalendarDate(year, month, day);
+}
+
+export function validateExpense({ date, amount, remarks, category }) {
   if (
     typeof amount !== 'number'
     || !Number.isFinite(amount)
@@ -26,11 +36,7 @@ export function validateExpense({ date, amount, remarks }) {
     return 'Amount must be a number greater than 0';
   }
 
-  if (typeof date !== 'string' || !/^\d{4}-\d{2}-\d{2}$/.test(date)) {
-    return 'Enter a valid date';
-  }
-  const [year, month, day] = date.split('-').map(Number);
-  if (!isValidCalendarDate(year, month, day)) {
+  if (!isValidDateString(date)) {
     return 'Enter a valid date';
   }
   if (date > localDateString(new Date())) {
@@ -42,6 +48,28 @@ export function validateExpense({ date, amount, remarks }) {
   }
   if (remarks.trim().length > 500) {
     return 'Remarks must be 500 characters or fewer';
+  }
+  if (!EXPENSE_CATEGORIES.includes(category)) {
+    return 'Select a valid category';
+  }
+  return null;
+}
+
+export function validateExpenseFilters({ status, from, to, category }) {
+  if (
+    status !== undefined
+    && (typeof status !== 'string' || !['pending', 'approved', 'rejected'].includes(status))
+  ) {
+    return 'Invalid status filter';
+  }
+  if (from !== undefined && !isValidDateString(from)) {
+    return 'From date must be a valid YYYY-MM-DD date';
+  }
+  if (to !== undefined && !isValidDateString(to)) {
+    return 'To date must be a valid YYYY-MM-DD date';
+  }
+  if (category !== undefined && !EXPENSE_CATEGORIES.includes(category)) {
+    return 'Invalid category filter';
   }
   return null;
 }

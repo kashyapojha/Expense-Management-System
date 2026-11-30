@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { api } from './api.js';
 import { useAuth } from './AuthContext.jsx';
+import { EXPENSE_CATEGORIES, expenseFilterPath } from './expenseFilters.js';
 
 export default function UserPage() {
   const { name, role, logout } = useAuth();
@@ -13,18 +14,20 @@ export default function UserPage() {
   const [date, setDate] = useState('');
   const [amount, setAmount] = useState('');
   const [remarks, setRemarks] = useState('');
+  const [category, setCategory] = useState('');
   const [expenses, setExpenses] = useState(null);
+  const [filters, setFilters] = useState({ status: '', from: '', to: '', category: '' });
   const [error, setError] = useState('');
   const [submitting, setSubmitting] = useState(false);
 
-  async function loadExpenses() {
-    const rows = await api.get('/api/expenses/mine');
+  async function loadExpenses(activeFilters = filters) {
+    const rows = await api.get(expenseFilterPath('/api/expenses/mine', activeFilters));
     setExpenses(rows);
   }
 
   useEffect(() => {
-    loadExpenses().catch((err) => setError(err.message));
-  }, []);
+    loadExpenses(filters).catch((err) => setError(err.message));
+  }, [filters]);
 
   function onLogout() {
     logout();
@@ -40,11 +43,13 @@ export default function UserPage() {
         date,
         amount: amount === '' ? '' : Number(amount),
         remarks,
+        category,
       });
       setDate('');
       setAmount('');
       setRemarks('');
-      await loadExpenses();
+      setCategory('');
+      await loadExpenses(filters);
     } catch (err) {
       setError(err.message);
     } finally {
@@ -82,8 +87,59 @@ export default function UserPage() {
           value={remarks}
           onChange={(event) => setRemarks(event.target.value)}
         />
+        <label htmlFor="category">Category</label>
+        <select
+          id="category"
+          required
+          value={category}
+          onChange={(event) => setCategory(event.target.value)}
+        >
+          <option value="" disabled>Select a category</option>
+          {EXPENSE_CATEGORIES.map((item) => <option key={item} value={item}>{item}</option>)}
+        </select>
         <button type="submit" disabled={submitting}>Submit</button>
       </form>
+
+      <div>
+        <label htmlFor="filter-status">Status</label>
+        <select
+          id="filter-status"
+          value={filters.status}
+          onChange={(event) => setFilters((current) => ({ ...current, status: event.target.value }))}
+        >
+          <option value="">All</option>
+          <option value="pending">Pending</option>
+          <option value="approved">Approved</option>
+          <option value="rejected">Rejected</option>
+        </select>
+        <label htmlFor="filter-from">From</label>
+        <input
+          id="filter-from"
+          type="date"
+          value={filters.from}
+          onChange={(event) => setFilters((current) => ({ ...current, from: event.target.value }))}
+        />
+        <label htmlFor="filter-to">To</label>
+        <input
+          id="filter-to"
+          type="date"
+          value={filters.to}
+          onChange={(event) => setFilters((current) => ({ ...current, to: event.target.value }))}
+        />
+        <label htmlFor="filter-category">Category</label>
+        <select
+          id="filter-category"
+          value={filters.category}
+          onChange={(event) => setFilters((current) => ({ ...current, category: event.target.value }))}
+        >
+          <option value="">All</option>
+          {EXPENSE_CATEGORIES.map((item) => <option key={item} value={item}>{item}</option>)}
+        </select>
+        <button type="button" onClick={() => setFilters({ status: '', from: '', to: '', category: '' })}>
+          Clear
+        </button>
+      </div>
+
       {expenses && expenses.length === 0 ? <p>No requests yet</p> : null}
       {expenses && expenses.length > 0 ? (
         <table>
@@ -91,6 +147,7 @@ export default function UserPage() {
             <tr>
               <th>Date</th>
               <th>Amount</th>
+              <th>Category</th>
               <th>Remarks</th>
               <th>Status</th>
               <th>Manager remarks</th>
@@ -101,6 +158,7 @@ export default function UserPage() {
               <tr key={expense.id}>
                 <td>{expense.date}</td>
                 <td>₹{Number(expense.amount).toFixed(2)}</td>
+                <td>{expense.category}</td>
                 <td>{expense.remarks}</td>
                 <td>{expense.status}</td>
                 <td>{expense.manager_remarks}</td>

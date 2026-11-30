@@ -7,7 +7,10 @@ import bcrypt from 'bcryptjs';
 import jwt from 'jsonwebtoken';
 import db from './db.js';
 import { authenticate, requireRole } from './middleware/auth.js';
-import { validateExpense } from './validation.js';
+import {
+  validateExpense,
+  validateExpenseFilters,
+} from './validation.js';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 // npm scripts run with cwd = server/, while .env lives at the repo root.
@@ -56,40 +59,69 @@ app.post('/api/login', (req, res) => {
 });
 
 app.post('/api/expenses', authenticate, requireRole('user'), (req, res) => {
-  const { date, amount, remarks } = req.body ?? {};
-  const validationError = validateExpense({ date, amount, remarks });
+  const { date, amount, remarks, category } = req.body ?? {};
+  const validationError = validateExpense({ date, amount, remarks, category });
   if (validationError) {
     return res.status(400).json({ error: validationError });
   }
 
-  // category is NOT NULL and is not collected until later validation.
   const info = db.prepare(`
     INSERT INTO expenses (user_id, date, amount, category, remarks, status, created_at)
-    VALUES (?, ?, ?, '', ?, 'pending', datetime('now'))
-  `).run(req.user.id, date, amount, remarks.trim());
+    VALUES (?, ?, ?, ?, ?, 'pending', datetime('now'))
+  `).run(req.user.id, date, amount, category, remarks.trim());
 
   const expense = db.prepare('SELECT * FROM expenses WHERE id = ?').get(info.lastInsertRowid);
   res.status(201).json(expense);
 });
 
 app.get('/api/expenses/mine', authenticate, requireRole('user'), (req, res) => {
+  const { status, from, to, category } = req.query;
+  const validationError = validateExpenseFilters({ status, from, to, category });
+  if (validationError) {
+    return res.status(400).json({ error: validationError });
+  }
+
   const expenses = db.prepare(`
     SELECT id, date, amount, category, remarks, status, manager_remarks, decided_at
     FROM expenses
     WHERE user_id = ?
+      AND (? IS NULL OR status = ?)
+      AND (? IS NULL OR date >= ?)
+      AND (? IS NULL OR date <= ?)
+      AND (? IS NULL OR category = ?)
     ORDER BY date DESC, id DESC
-  `).all(req.user.id);
+  `).all(
+    req.user.id,
+    status ?? null, status ?? null,
+    from ?? null, from ?? null,
+    to ?? null, to ?? null,
+    category ?? null, category ?? null
+  );
   res.json(expenses);
 });
 
 app.get('/api/expenses/pending', authenticate, requireRole('manager'), (req, res) => {
+  const { status, from, to, category } = req.query;
+  const validationError = validateExpenseFilters({ status, from, to, category });
+  if (validationError) {
+    return res.status(400).json({ error: validationError });
+  }
+
   const expenses = db.prepare(`
     SELECT e.id, e.date, e.amount, e.category, e.remarks, e.created_at, u.name AS employee_name
     FROM expenses e
     JOIN users u ON u.id = e.user_id
     WHERE e.status = 'pending' AND u.manager_id = ?
+      AND (? IS NULL OR e.date >= ?)
+      AND (? IS NULL OR e.date <= ?)
+      AND (? IS NULL OR e.category = ?)
     ORDER BY e.created_at ASC, e.id ASC
-  `).all(req.user.id);
+  `).all(
+    req.user.id,
+    from ?? null, from ?? null,
+    to ?? null, to ?? null,
+    category ?? null, category ?? null
+  );
   res.json(expenses);
 });
 
