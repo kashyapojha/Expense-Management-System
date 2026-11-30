@@ -22,7 +22,9 @@ function ensureUser({ name, email, role, managerId = null }) {
 
 ensureUser({ name: 'Admin', email: 'admin@demo.com', role: 'admin' });
 const managerId = ensureUser({ name: 'Manager', email: 'manager@demo.com', role: 'manager' });
+const manager2Id = ensureUser({ name: 'Manager 2', email: 'manager2@demo.com', role: 'manager' });
 ensureUser({ name: 'User', email: 'user@demo.com', role: 'user', managerId });
+ensureUser({ name: 'User 2', email: 'user2@demo.com', role: 'user', managerId: manager2Id });
 
 // A previous insert may have stored the user before the manager existed.
 db.prepare(`
@@ -31,4 +33,10 @@ db.prepare(`
   WHERE email = 'user@demo.com' AND manager_id IS NULL
 `).run(managerId);
 
-console.log('Seeded admin@demo.com, manager@demo.com, user@demo.com');
+db.prepare(`
+  UPDATE users
+  SET manager_id = ?
+  WHERE email = 'user2@demo.com'
+`).run(manager2Id);
+
+console.log('Seeded admin@demo.com, manager@demo.com, manager2@demo.com, user@demo.com, user2@demo.com');

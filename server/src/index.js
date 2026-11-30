@@ -84,9 +84,54 @@ app.get('/api/expenses/mine', authenticate, requireRole('user'), (req, res) => {
   res.json(expenses);
 });
 
+app.get('/api/expenses/pending', authenticate, requireRole('manager'), (req, res) => {
+  const expenses = db.prepare(`
+    SELECT e.id, e.date, e.amount, e.category, e.remarks, e.created_at, u.name AS employee_name
+    FROM expenses e
+    JOIN users u ON u.id = e.user_id
+    WHERE e.status = 'pending' AND u.manager_id = ?
+    ORDER BY e.created_at ASC, e.id ASC
+  `).all(req.user.id);
+  res.json(expenses);
+});
+
+app.patch('/api/expenses/:id/decision', authenticate, requireRole('manager'), (req, res) => {
+  const { decision, remarks } = req.body ?? {};
+  if (decision !== 'approved' && decision !== 'rejected') {
+    return res.status(400).json({ error: 'Decision must be approved or rejected' });
+  }
+
+  const managerRemarks = typeof remarks === 'string' ? remarks.trim() : '';
+  if (decision === 'rejected' && !managerRemarks) {
+    return res.status(400).json({ error: 'Remarks are required when rejecting' });
+  }
+
+  const expense = db.prepare(`
+    SELECT e.*, u.manager_id
+    FROM expenses e
+    JOIN users u ON u.id = e.user_id
+    WHERE e.id = ?
+  `).get(req.params.id);
+
+  if (!expense || expense.manager_id !== req.user.id) {
+    return res.status(403).json({ error: "Not your team's request" });
+  }
+
+  const result = db.prepare(`
+    UPDATE expenses
+    SET status = ?, manager_remarks = ?, decided_by = ?, decided_at = datetime('now')
+    WHERE id = ? AND status = 'pending'
+  `).run(decision, managerRemarks, req.user.id, req.params.id);
+
+  if (result.changes === 0) {
+    return res.status(400).json({ error: 'Already decided' });
+  }
+
+  const updated = db.prepare('SELECT * FROM expenses WHERE id = ?').get(req.params.id);
+  res.json(updated);
+});
+
 // Stubs so role wiring can be tested before the handlers exist.
-app.get('/api/expenses/pending', authenticate, requireRole('manager'), ok);
-app.patch('/api/expenses/:id/decision', authenticate, requireRole('manager'), ok);
 app.post('/api/users', authenticate, requireRole('admin'), ok);
 app.get('/api/insights', authenticate, requireRole('admin'), ok);
 

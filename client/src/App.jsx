@@ -4,6 +4,7 @@ import Dashboard from './Dashboard.jsx';
 import Login from './Login.jsx';
 import ProtectedRoute from './ProtectedRoute.jsx';
 import UserPage from './UserPage.jsx';
+import ManagerPage from './ManagerPage.jsx';
 
 function HomeRedirect() {
   const { token, role } = useAuth();
@@ -23,7 +24,7 @@ export default function App() {
           />
           <Route
             path="/manager"
-            element={<ProtectedRoute role="manager"><Dashboard /></ProtectedRoute>}
+            element={<ProtectedRoute role="manager"><ManagerPage /></ProtectedRoute>}
           />
           <Route
             path="/user"
