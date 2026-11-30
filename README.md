@@ -47,16 +47,24 @@ three demo accounts below. This reset cannot preserve existing database data.
 
 ## CI and DockerHub
 
-The GitHub Actions workflow runs dependency installation, server syntax check,
-client build, and client lint on pull requests and pushes to `main`. Successful
-pushes to `main` build and publish one combined frontend/backend image to
-DockerHub with `latest` and commit-SHA tags. No hard test suite is configured,
-and AWS deployment is not included.
+The GitHub Actions workflow has three jobs:
 
-Add these repository Actions secrets before pushing to `main`:
+- `build-and-test` installs dependencies, checks server syntax, builds the
+  client, and runs client lint on pull requests and pushes to `main`.
+- `docker-build-push` builds and publishes the combined frontend/backend image
+  to DockerHub with `latest` and commit-SHA tags on pushes to `main`.
+- `deploy-aws` deploys the commit-SHA image to the production EC2 environment
+  over SSH, then checks the public health endpoint.
+
+Add these GitHub Actions secrets:
 
 - `DOCKERHUB_USERNAME` - your DockerHub username.
 - `DOCKERHUB_TOKEN` - a DockerHub access token with permission to push images.
+- `EC2_HOST` - the EC2 public DNS name or IP address.
+- `EC2_USER` - the SSH login user on the instance.
+- `EC2_SSH_KEY` - the private SSH key for that user.
+- `EC2_KNOWN_HOSTS` - optional pinned SSH known-hosts entry; if omitted, the
+  workflow obtains the host key with `ssh-keyscan`.
 
 The root `Dockerfile` bundles the client and server into one image; Express
 serves the built client on the same origin as the API. Run the published image
@@ -72,6 +80,12 @@ docker run -d --name expense-management-system \
 
 Open `http://localhost:4000`. The database is stored at `/data/expenses.db`
 inside the container and persists in the named volume.
+
+Production deployment is a single EC2 instance deployment with SQLite in a
+Docker volume, served over plain HTTP. If a deployment's health check fails,
+the workflow rolls back to the previous image only. See
+[docs/aws-deployment.md](docs/aws-deployment.md) for instance setup and manual
+rollback instructions.
 
 ## Demo accounts
 

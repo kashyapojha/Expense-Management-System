@@ -73,3 +73,98 @@ jobs:
           tags: |
             ${{ secrets.DOCKERHUB_USERNAME }}/expense-management-system:latest
             ${{ secrets.DOCKERHUB_USERNAME }}/expense-management-system:${{ github.sha }}
+
+  deploy-aws:
+    name: Deploy to AWS EC2
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+    needs: docker-build-push
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    concurrency:
+      group: deploy-production
+      cancel-in-progress: false
+    environment: production
+    steps:
+      - name: Configure SSH
+        env:
+          EC2_HOST: ${{ secrets.EC2_HOST }}
+          EC2_SSH_KEY: ${{ secrets.EC2_SSH_KEY }}
+          EC2_KNOWN_HOSTS: ${{ secrets.EC2_KNOWN_HOSTS }}
+        run: |
+          set -euo pipefail
+          mkdir -p "$HOME/.ssh"
+          chmod 700 "$HOME/.ssh"
+          printf '%s\n' "$EC2_SSH_KEY" > "$HOME/.ssh/deploy_key"
+          chmod 600 "$HOME/.ssh/deploy_key"
+          : > "$HOME/.ssh/known_hosts"
+          if [ -n "$EC2_KNOWN_HOSTS" ]; then
+            printf '%s\n' "$EC2_KNOWN_HOSTS" > "$HOME/.ssh/known_hosts"
+          else
+            ssh-keyscan -H "$EC2_HOST" >> "$HOME/.ssh/known_hosts"
+          fi
+
+      - name: Deploy image over SSH
+        env:
+          EC2_HOST: ${{ secrets.EC2_HOST }}
+          EC2_USER: ${{ secrets.EC2_USER }}
+          DOCKERHUB_USERNAME: ${{ secrets.DOCKERHUB_USERNAME }}
+          COMMIT_SHA: ${{ github.sha }}
+        run: |
+          set -euo pipefail
+          IMAGE="${DOCKERHUB_USERNAME}/expense-management-system:${COMMIT_SHA}"
+          {
+            printf '%s\n' "$IMAGE"
+            cat <<'REMOTE_SCRIPT'
+          set -euo pipefail
+          PREV=$(docker inspect --format '{{.Config.Image}}' expense-app 2>/dev/null || true)
+          docker pull "$IMAGE"
+          docker rm -f expense-app || true
+          docker run -d --name expense-app --restart unless-stopped -p 80:4000 \
+            --env-file /opt/expense/app.env -v expense-data:/data "$IMAGE"
+
+          healthy=0
+          for attempt in $(seq 1 30); do
+            if curl -fsS http://localhost/api/health >/dev/null; then
+              healthy=1
+              break
+            fi
+            if [ "$attempt" -lt 30 ]; then
+              sleep 2
+            fi
+          done
+
+          if [ "$healthy" -ne 1 ]; then
+            docker logs --tail 50 expense-app || true
+            if [ -n "$PREV" ]; then
+              docker rm -f expense-app || true
+              docker run -d --name expense-app --restart unless-stopped -p 80:4000 \
+                --env-file /opt/expense/app.env -v expense-data:/data "$PREV"
+            fi
+            exit 1
+          fi
+
+          docker image prune -f
+          printf 'Deployed image: %s\n' "$IMAGE"
+          REMOTE_SCRIPT
+          } | ssh -i "$HOME/.ssh/deploy_key" "$EC2_USER@$EC2_HOST" \
+            'IFS= read -r IMAGE; export IMAGE; exec bash -s'
+
+      - name: Verify deployment from runner
+        env:
+          EC2_HOST: ${{ secrets.EC2_HOST }}
+        run: |
+          set -euo pipefail
+          if ! response="$(curl --retry 5 --retry-delay 3 -fsS \
+            "http://${EC2_HOST}/api/health" 2>/dev/null)"; then
+            echo "EC2 health check request failed."
+            exit 1
+          fi
+          if [ "$response" != '{"ok":true}' ]; then
+            echo "EC2 health check returned an unexpected response."
+            exit 1
+          fi
+
+      - name: Remove SSH key
+        if: always()
+        run: rm -f "$HOME/.ssh/deploy_key"
