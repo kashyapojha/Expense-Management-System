@@ -34,7 +34,12 @@ export default function AdminPage() {
   const [error, setError] = useState('');
   const [submitting, setSubmitting] = useState(false);
   const [editingUserId, setEditingUserId] = useState(null);
-  const [editUserForm, setEditUserForm] = useState({ name: '', email: '', manager_id: '' });
+  const [editUserForm, setEditUserForm] = useState({
+    name: '',
+    email: '',
+    manager_id: '',
+    password: '',
+  });
   const [savingUserId, setSavingUserId] = useState(null);
   const [deletingUserId, setDeletingUserId] = useState(null);
   const maxCategoryTotal = insights
@@ -109,6 +114,7 @@ export default function AdminPage() {
       name: user.name,
       email: user.email,
       manager_id: String(user.manager_id ?? ''),
+      password: '',
     });
   }
 
@@ -119,20 +125,26 @@ export default function AdminPage() {
 
   function cancelEditingUser() {
     setEditingUserId(null);
-    setEditUserForm({ name: '', email: '', manager_id: '' });
+    setEditUserForm({ name: '', email: '', manager_id: '', password: '' });
   }
 
   async function saveUser(user) {
     setError('');
     setSavingUserId(user.id);
     try {
-      await api.patch(`/api/users/${user.id}`, {
-        name: editUserForm.name,
-        email: editUserForm.email,
-        manager_id: user.role === 'user' && editUserForm.manager_id !== ''
-          ? Number(editUserForm.manager_id)
-          : null,
-      });
+      const updates = user.role === 'admin'
+        ? {
+          email: editUserForm.email,
+          ...(editUserForm.password ? { password: editUserForm.password } : {}),
+        }
+        : {
+          name: editUserForm.name,
+          email: editUserForm.email,
+          manager_id: user.role === 'user' && editUserForm.manager_id !== ''
+            ? Number(editUserForm.manager_id)
+            : null,
+        };
+      await api.patch(`/api/users/${user.id}`, updates);
       cancelEditingUser();
       await Promise.all([loadAdminData(), loadExpenseHistory()]);
     } catch (err) {
@@ -145,21 +157,14 @@ export default function AdminPage() {
   async function deleteUser(user) {
     const consequences = user.role === 'user'
       ? " This also deletes this employee's expense history."
-      : user.role === 'manager'
-        ? ' Their assigned employees will become unassigned, and their decision links will be cleared.'
-        : ' Expenses owned by this account will be deleted. The last admin account cannot be deleted.';
+      : ' Their assigned employees will become unassigned, and their decision links will be cleared.';
     if (!window.confirm(`Delete ${user.role} account ${user.email}?${consequences}`)) return;
 
     setError('');
     setDeletingUserId(user.id);
     try {
-      const result = await api.delete(`/api/users/${user.id}`);
+      await api.delete(`/api/users/${user.id}`);
       cancelEditingUser();
-      if (result.selfDeleted) {
-        logout();
-        navigate('/login');
-        return;
-      }
       await Promise.all([loadAdminData(), loadExpenseHistory()]);
     } catch (err) {
       setError(err.message);
@@ -408,7 +413,7 @@ export default function AdminPage() {
           <div className="table-heading">
             <div>
               <h2>Team members</h2>
-              <p>Manage employee and manager assignments.</p>
+              <p>Manage account details and employee/manager assignments.</p>
             </div>
             <span className="table-count">{users.length}</span>
           </div>
@@ -427,7 +432,7 @@ export default function AdminPage() {
             {users.map((user) => (
               <tr key={user.id}>
                 <td>
-                  {editingUserId === user.id ? (
+                  {editingUserId === user.id && user.role !== 'admin' ? (
                     <input
                       aria-label={`Name for ${user.name}`}
                       name="name"
@@ -438,13 +443,26 @@ export default function AdminPage() {
                 </td>
                 <td>
                   {editingUserId === user.id ? (
-                    <input
-                      aria-label={`Email for ${user.name}`}
-                      name="email"
-                      type="email"
-                      value={editUserForm.email}
-                      onChange={updateEditUserField}
-                    />
+                    <>
+                      <input
+                        aria-label={`Email for ${user.name}`}
+                        name="email"
+                        type="email"
+                        value={editUserForm.email}
+                        onChange={updateEditUserField}
+                      />
+                      {user.role === 'admin' ? (
+                        <input
+                          aria-label={`New password for ${user.name}`}
+                          name="password"
+                          type="password"
+                          minLength={6}
+                          placeholder="New password (optional)"
+                          value={editUserForm.password}
+                          onChange={updateEditUserField}
+                        />
+                      ) : null}
+                    </>
                   ) : user.email}
                 </td>
                 <td><span className={`status-pill role-${user.role}`}>{user.role}</span></td>
@@ -466,7 +484,7 @@ export default function AdminPage() {
                 </td>
                 <td>
                   <div className="action-group">
-                    {user.role !== 'admin' && editingUserId === user.id ? (
+                    {editingUserId === user.id ? (
                       <>
                         <button
                           className="button button-primary"
@@ -485,7 +503,7 @@ export default function AdminPage() {
                           Cancel
                         </button>
                       </>
-                    ) : user.role !== 'admin' ? (
+                    ) : (
                       <button
                         className="button button-quiet"
                         type="button"
@@ -494,15 +512,17 @@ export default function AdminPage() {
                       >
                         Edit
                       </button>
+                    )}
+                    {user.role !== 'admin' ? (
+                      <button
+                        className="button button-danger"
+                        type="button"
+                        disabled={editingUserId !== null || savingUserId !== null || deletingUserId !== null}
+                        onClick={() => deleteUser(user)}
+                      >
+                        {deletingUserId === user.id ? 'Deleting...' : 'Delete'}
+                      </button>
                     ) : null}
-                    <button
-                      className="button button-danger"
-                      type="button"
-                      disabled={editingUserId !== null || savingUserId !== null || deletingUserId !== null}
-                      onClick={() => deleteUser(user)}
-                    >
-                      {deletingUserId === user.id ? 'Deleting...' : 'Delete'}
-                    </button>
                   </div>
                 </td>
               </tr>

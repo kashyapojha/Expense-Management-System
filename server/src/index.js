@@ -461,17 +461,13 @@ app.patch('/api/users/:id', authenticate, requireRole('admin'), (req, res) => {
   const user = db.prepare(`
     SELECT id, role
     FROM users
-    WHERE id = ? AND role IN ('user', 'manager')
+    WHERE id = ?
   `).get(req.params.id);
   if (!user) {
-    return res.status(404).json({ error: 'User or manager not found' });
+    return res.status(404).json({ error: 'User not found' });
   }
 
-  const normalizedName = typeof req.body?.name === 'string' ? req.body.name.trim() : '';
   const normalizedEmail = typeof req.body?.email === 'string' ? req.body.email.trim() : '';
-  if (!normalizedName) {
-    return res.status(400).json({ error: 'Name is required' });
-  }
   if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(normalizedEmail)) {
     return res.status(400).json({ error: 'Enter a valid email address' });
   }
@@ -480,6 +476,37 @@ app.patch('/api/users/:id', authenticate, requireRole('admin'), (req, res) => {
     WHERE lower(email) = lower(?) AND id != ?
   `).get(normalizedEmail, user.id)) {
     return res.status(400).json({ error: 'Email already exists' });
+  }
+
+  if (user.role === 'admin') {
+    const password = req.body?.password;
+    if (
+      password !== undefined
+      && password !== ''
+      && (typeof password !== 'string' || password.length < 6)
+    ) {
+      return res.status(400).json({ error: 'Password must be at least 6 characters' });
+    }
+
+    if (typeof password === 'string' && password.length > 0) {
+      db.prepare('UPDATE users SET email = ?, password_hash = ? WHERE id = ?')
+        .run(normalizedEmail, bcrypt.hashSync(password, 10), user.id);
+    } else {
+      db.prepare('UPDATE users SET email = ? WHERE id = ?')
+        .run(normalizedEmail, user.id);
+    }
+
+    const updatedAdmin = db.prepare(`
+      SELECT id, name, email, role, manager_id
+      FROM users
+      WHERE id = ?
+    `).get(user.id);
+    return res.json(updatedAdmin);
+  }
+
+  const normalizedName = typeof req.body?.name === 'string' ? req.body.name.trim() : '';
+  if (!normalizedName) {
+    return res.status(400).json({ error: 'Name is required' });
   }
 
   let managerId = null;
@@ -518,25 +545,22 @@ app.delete('/api/users/:id', authenticate, requireRole('admin'), (req, res) => {
       return { status: 404, error: 'User not found' };
     }
 
-    if (
-      user.role === 'admin'
-      && db.prepare("SELECT COUNT(*) AS count FROM users WHERE role = 'admin'").get().count <= 1
-    ) {
-      return { status: 409, error: 'Cannot delete the last admin' };
+    if (user.role === 'admin') {
+      return { status: 409, error: 'Admin accounts cannot be deleted' };
     }
 
     db.prepare('DELETE FROM expenses WHERE user_id = ?').run(user.id);
     db.prepare('UPDATE expenses SET decided_by = NULL WHERE decided_by = ?').run(user.id);
     db.prepare('UPDATE users SET manager_id = NULL WHERE manager_id = ?').run(user.id);
     db.prepare('DELETE FROM users WHERE id = ?').run(user.id);
-    return { status: 200, selfDeleted: user.id === req.user.id };
+    return { status: 200 };
   });
 
   const result = deleteUser(req.params.id);
   if (result.error) {
     return res.status(result.status).json({ error: result.error });
   }
-  res.json({ ok: true, selfDeleted: result.selfDeleted });
+  res.json({ ok: true });
 });
 
 app.get('/api/insights', authenticate, requireRole('admin'), (_req, res) => {
