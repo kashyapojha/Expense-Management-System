@@ -36,6 +36,7 @@ export default function AdminPage() {
   const [editingUserId, setEditingUserId] = useState(null);
   const [editUserForm, setEditUserForm] = useState({ name: '', email: '', manager_id: '' });
   const [savingUserId, setSavingUserId] = useState(null);
+  const [deletingUserId, setDeletingUserId] = useState(null);
   const maxCategoryTotal = insights
     ? Math.max(0, ...insights.byCategory.map((row) => Number(row.total)))
     : 0;
@@ -138,6 +139,32 @@ export default function AdminPage() {
       setError(err.message);
     } finally {
       setSavingUserId(null);
+    }
+  }
+
+  async function deleteUser(user) {
+    const consequences = user.role === 'user'
+      ? " This also deletes this employee's expense history."
+      : user.role === 'manager'
+        ? ' Their assigned employees will become unassigned, and their decision links will be cleared.'
+        : ' Expenses owned by this account will be deleted. The last admin account cannot be deleted.';
+    if (!window.confirm(`Delete ${user.role} account ${user.email}?${consequences}`)) return;
+
+    setError('');
+    setDeletingUserId(user.id);
+    try {
+      const result = await api.delete(`/api/users/${user.id}`);
+      cancelEditingUser();
+      if (result.selfDeleted) {
+        logout();
+        navigate('/login');
+        return;
+      }
+      await Promise.all([loadAdminData(), loadExpenseHistory()]);
+    } catch (err) {
+      setError(err.message);
+    } finally {
+      setDeletingUserId(null);
     }
   }
 
@@ -438,35 +465,45 @@ export default function AdminPage() {
                   ) : user.manager_name ?? '—'}
                 </td>
                 <td>
-                  {user.role !== 'admin' && editingUserId === user.id ? (
-                    <div className="action-group">
+                  <div className="action-group">
+                    {user.role !== 'admin' && editingUserId === user.id ? (
+                      <>
+                        <button
+                          className="button button-primary"
+                          type="button"
+                          disabled={savingUserId !== null || deletingUserId !== null}
+                          onClick={() => saveUser(user)}
+                        >
+                          {savingUserId === user.id ? 'Saving...' : 'Save'}
+                        </button>
+                        <button
+                          className="button button-secondary"
+                          type="button"
+                          disabled={savingUserId !== null || deletingUserId !== null}
+                          onClick={cancelEditingUser}
+                        >
+                          Cancel
+                        </button>
+                      </>
+                    ) : user.role !== 'admin' ? (
                       <button
-                        className="button button-primary"
+                        className="button button-quiet"
                         type="button"
-                        disabled={savingUserId !== null}
-                        onClick={() => saveUser(user)}
+                        disabled={editingUserId !== null || deletingUserId !== null}
+                        onClick={() => startEditingUser(user)}
                       >
-                        {savingUserId === user.id ? 'Saving...' : 'Save'}
+                        Edit
                       </button>
-                      <button
-                        className="button button-secondary"
-                        type="button"
-                        disabled={savingUserId !== null}
-                        onClick={cancelEditingUser}
-                      >
-                        Cancel
-                      </button>
-                    </div>
-                  ) : user.role !== 'admin' ? (
+                    ) : null}
                     <button
-                      className="button button-quiet"
+                      className="button button-danger"
                       type="button"
-                      disabled={editingUserId !== null}
-                      onClick={() => startEditingUser(user)}
+                      disabled={editingUserId !== null || savingUserId !== null || deletingUserId !== null}
+                      onClick={() => deleteUser(user)}
                     >
-                      Edit
+                      {deletingUserId === user.id ? 'Deleting...' : 'Delete'}
                     </button>
-                  ) : '—'}
+                  </div>
                 </td>
               </tr>
             ))}

@@ -511,6 +511,34 @@ app.patch('/api/users/:id', authenticate, requireRole('admin'), (req, res) => {
   res.json(updatedUser);
 });
 
+app.delete('/api/users/:id', authenticate, requireRole('admin'), (req, res) => {
+  const deleteUser = db.transaction((userId) => {
+    const user = db.prepare('SELECT id, role FROM users WHERE id = ?').get(userId);
+    if (!user) {
+      return { status: 404, error: 'User not found' };
+    }
+
+    if (
+      user.role === 'admin'
+      && db.prepare("SELECT COUNT(*) AS count FROM users WHERE role = 'admin'").get().count <= 1
+    ) {
+      return { status: 409, error: 'Cannot delete the last admin' };
+    }
+
+    db.prepare('DELETE FROM expenses WHERE user_id = ?').run(user.id);
+    db.prepare('UPDATE expenses SET decided_by = NULL WHERE decided_by = ?').run(user.id);
+    db.prepare('UPDATE users SET manager_id = NULL WHERE manager_id = ?').run(user.id);
+    db.prepare('DELETE FROM users WHERE id = ?').run(user.id);
+    return { status: 200, selfDeleted: user.id === req.user.id };
+  });
+
+  const result = deleteUser(req.params.id);
+  if (result.error) {
+    return res.status(result.status).json({ error: result.error });
+  }
+  res.json({ ok: true, selfDeleted: result.selfDeleted });
+});
+
 app.get('/api/insights', authenticate, requireRole('admin'), (_req, res) => {
   const insights = db.prepare(`
     SELECT

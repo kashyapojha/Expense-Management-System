@@ -105,6 +105,7 @@ use `from`, `to`, and `category`; the employee list also accepts `status`.
 | `GET` | `/api/users` | Admin | List users and their managers |
 | `GET` | `/api/managers` | Admin | List managers for assignment |
 | `PATCH` | `/api/users/:id` | Admin | Save edits to an employee or manager profile |
+| `DELETE` | `/api/users/:id` | Admin | Delete an account and related records |
 | `PATCH` | `/api/users/:id/manager` | Admin | Change an employee's manager |
 | `GET` | `/api/insights` | Admin | Get headline, category, and status totals |
 | `GET` | `/api/insights/ai-summary` | Admin | Summarize computed spending facts with Groq |
@@ -135,9 +136,10 @@ assumption.
   view their expenses; managers see only their team's pending requests and
   can approve or reject them; public sign-up creates employee-only accounts;
   ownership and input checks protect the API.
-- **Should** - admins create users and assign managers; dashboards show totals
-  by day, category, and status with a category chart; filters and duplicate
-  warnings support expense review.
+- **Should** - admins create, edit, and delete accounts; deleting an employee
+  removes their expenses, deleting a manager unassigns employees, and the last
+  admin account is protected. Dashboards show totals by day, category, and
+  status with a category chart; filters and duplicate warnings support review.
 - **AI spending summary** - admins can request an AI summary of computed
   spending aggregates and sanitized flagged-request details. Only these facts
   are sent to Groq; names, emails, remarks, and password data are excluded.
