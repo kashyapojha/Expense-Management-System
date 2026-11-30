@@ -8,6 +8,7 @@ import jwt from 'jsonwebtoken';
 import db from './db.js';
 import { authenticate, requireRole } from './middleware/auth.js';
 import {
+  EXPENSE_CATEGORIES,
   validateExpense,
   validateExpenseFilters,
 } from './validation.js';
@@ -323,7 +324,27 @@ app.get('/api/insights', authenticate, requireRole('admin'), (_req, res) => {
       (SELECT COALESCE(SUM(amount), 0) FROM expenses) AS totalAmount,
       (SELECT COUNT(*) FROM expenses WHERE status = 'pending') AS pendingCount
   `).get();
-  res.json(insights);
+
+  const categoryTotals = new Map(db.prepare(`
+    SELECT category, COUNT(*) AS count, COALESCE(SUM(amount), 0) AS total
+    FROM expenses
+    GROUP BY category
+  `).all().map((row) => [row.category, row]));
+  const statusTotals = new Map(db.prepare(`
+    SELECT status, COUNT(*) AS count, COALESCE(SUM(amount), 0) AS total
+    FROM expenses
+    GROUP BY status
+  `).all().map((row) => [row.status, row]));
+  const byCategory = EXPENSE_CATEGORIES.map((category) => {
+    const totals = categoryTotals.get(category);
+    return { category, count: totals?.count ?? 0, total: totals?.total ?? 0 };
+  });
+  const byStatus = ['pending', 'approved', 'rejected'].map((status) => {
+    const totals = statusTotals.get(status);
+    return { status, count: totals?.count ?? 0, total: totals?.total ?? 0 };
+  });
+
+  res.json({ ...insights, byCategory, byStatus });
 });
 
 app.get('/api/admin/ping', authenticate, requireRole('admin'), ok);

@@ -21,6 +21,9 @@ export default function AdminPage() {
   const [error, setError] = useState('');
   const [submitting, setSubmitting] = useState(false);
   const [reassigningId, setReassigningId] = useState(null);
+  const maxCategoryTotal = insights
+    ? Math.max(0, ...insights.byCategory.map((row) => Number(row.total)))
+    : 0;
 
   async function loadAdminData() {
     const [nextUsers, nextInsights] = await Promise.all([
@@ -93,20 +96,88 @@ export default function AdminPage() {
       {error ? <p>{error}</p> : null}
 
       {insights ? (
-        <section>
-          <div>
-            <h2>Today's requests</h2>
-            <p>{insights.todayCount}</p>
-          </div>
-          <div>
-            <h2>Total amount</h2>
-            <p>₹{Number(insights.totalAmount).toFixed(2)}</p>
-          </div>
-          <div>
-            <h2>Pending</h2>
-            <p>{insights.pendingCount}</p>
-          </div>
-        </section>
+        <>
+          <section>
+            <div>
+              <h2>Today's requests</h2>
+              <p>{insights.todayCount}</p>
+            </div>
+            <div>
+              <h2>Total amount</h2>
+              <p>₹{Number(insights.totalAmount).toFixed(2)}</p>
+            </div>
+            <div>
+              <h2>Pending</h2>
+              <p>{insights.pendingCount}</p>
+            </div>
+          </section>
+
+          <section>
+            <div>
+              <h2>Expenses by category</h2>
+              <table>
+                <thead>
+                  <tr><th>Category</th><th>Count</th><th>Total</th></tr>
+                </thead>
+                <tbody>
+                  {insights.byCategory.map((row) => (
+                    <tr key={row.category}>
+                      <td>{row.category}</td>
+                      <td>{row.count}</td>
+                      <td>₹{Number(row.total).toFixed(2)}</td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+            <div>
+              <h2>Expenses by status</h2>
+              <table>
+                <thead>
+                  <tr><th>Status</th><th>Count</th><th>Total</th></tr>
+                </thead>
+                <tbody>
+                  {insights.byStatus.map((row) => (
+                    <tr key={row.status}>
+                      <td>{row.status}</td>
+                      <td>{row.count}</td>
+                      <td>₹{Number(row.total).toFixed(2)}</td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          </section>
+
+          <section>
+            <h2>Amount by category</h2>
+            <svg
+              role="img"
+              aria-labelledby="category-chart-title category-chart-description"
+              viewBox="0 0 720 280"
+            >
+              <title id="category-chart-title">Total expense amount by category</title>
+              <desc id="category-chart-description">Horizontal bars show the category totals listed in the category table.</desc>
+              <text x="20" y="130" textAnchor="middle" transform="rotate(-90 20 130)">Category</text>
+              <line x1="155" y1="225" x2="510" y2="225" stroke="currentColor" />
+              {insights.byCategory.map((row, index) => {
+                const total = Number(row.total);
+                const width = maxCategoryTotal === 0 ? 0 : (total / maxCategoryTotal) * 350;
+                const y = 24 + index * 38;
+                return (
+                  <g key={row.category}>
+                    <text x="145" y={y + 15} textAnchor="end">{row.category}</text>
+                    <rect x="155" y={y} width={width} height="20" fill="currentColor" />
+                    <text x={160 + width} y={y + 15}>₹{total.toFixed(2)}</text>
+                  </g>
+                );
+              })}
+              <text x="155" y="245">₹0.00</text>
+              <text x="505" y="245" textAnchor="end">₹{maxCategoryTotal.toFixed(2)}</text>
+              <text x="332" y="272" textAnchor="middle">Total amount (₹)</text>
+            </svg>
+          </section>
+        </>
       ) : null}
 
       <h2>Create user</h2>
