@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { api } from './api.js';
 import { useAuth } from './AuthContext.jsx';
+import PageShell from './PageShell.jsx';
 
 const emptyForm = {
   name: '',
@@ -90,68 +91,81 @@ export default function AdminPage() {
   }
 
   return (
-    <main>
-      <h1>Welcome, {name} ({currentRole})</h1>
-      <button type="button" onClick={onLogout}>Logout</button>
-      {error ? <p>{error}</p> : null}
+    <PageShell
+      name={name}
+      role={currentRole}
+      eyebrow="ADMIN WORKSPACE"
+      title="Organization overview"
+      description="Manage your team and keep a clear view of expense activity."
+      onLogout={onLogout}
+    >
+      {error ? <p className="alert alert-error" role="alert">{error}</p> : null}
 
       {insights ? (
         <>
-          <section>
-            <div>
-              <h2>Today's requests</h2>
-              <p>{insights.todayCount}</p>
+          <section className="stats-grid" aria-label="Expense insights">
+            <div className="stat-card stat-card--primary">
+              <p className="stat-label">Today's requests</p>
+              <p className="stat-value">{insights.todayCount}</p>
+              <p className="stat-footnote">Created today (IST)</p>
             </div>
-            <div>
-              <h2>Total amount</h2>
-              <p>₹{Number(insights.totalAmount).toFixed(2)}</p>
+            <div className="stat-card">
+              <p className="stat-label">Total amount</p>
+              <p className="stat-value">₹{Number(insights.totalAmount).toFixed(2)}</p>
+              <p className="stat-footnote">Across all expense requests</p>
             </div>
-            <div>
-              <h2>Pending</h2>
-              <p>{insights.pendingCount}</p>
+            <div className="stat-card">
+              <p className="stat-label">Pending review</p>
+              <p className="stat-value">{insights.pendingCount}</p>
+              <p className="stat-footnote">Awaiting a manager decision</p>
             </div>
           </section>
 
-          <section>
-            <div>
+          <section className="insights-grid">
+            <div className="panel insight-table-panel">
               <h2>Expenses by category</h2>
-              <table>
+              <div className="table-scroll">
+              <table className="data-table">
                 <thead>
                   <tr><th>Category</th><th>Count</th><th>Total</th></tr>
                 </thead>
                 <tbody>
                   {insights.byCategory.map((row) => (
                     <tr key={row.category}>
-                      <td>{row.category}</td>
+                      <td><span className="category-chip">{row.category}</span></td>
                       <td>{row.count}</td>
                       <td>₹{Number(row.total).toFixed(2)}</td>
                     </tr>
                   ))}
                 </tbody>
               </table>
+              </div>
             </div>
-            <div>
+            <div className="panel insight-table-panel">
               <h2>Expenses by status</h2>
-              <table>
+              <div className="table-scroll">
+              <table className="data-table">
                 <thead>
                   <tr><th>Status</th><th>Count</th><th>Total</th></tr>
                 </thead>
                 <tbody>
                   {insights.byStatus.map((row) => (
                     <tr key={row.status}>
-                      <td>{row.status}</td>
+                      <td><span className={`status-pill status-${row.status}`}>{row.status}</span></td>
                       <td>{row.count}</td>
                       <td>₹{Number(row.total).toFixed(2)}</td>
                     </tr>
                   ))}
                 </tbody>
               </table>
+              </div>
             </div>
           </section>
 
-          <section>
+          <section className="panel chart-panel">
             <h2>Amount by category</h2>
             <svg
+              className="chart-svg"
               role="img"
               aria-labelledby="category-chart-title category-chart-description"
               viewBox="0 0 720 280"
@@ -180,55 +194,84 @@ export default function AdminPage() {
         </>
       ) : null}
 
-      <h2>Create user</h2>
-      <form onSubmit={onSubmit}>
-        <label htmlFor="name">Name</label>
-        <input id="name" name="name" value={form.name} onChange={updateField} />
-        <label htmlFor="email">Email</label>
-        <input
-          id="email"
-          name="email"
-          type="email"
-          value={form.email}
-          onChange={updateField}
-        />
-        <label htmlFor="password">Password</label>
-        <input
-          id="password"
-          name="password"
-          type="password"
-          value={form.password}
-          onChange={updateField}
-        />
-        <label htmlFor="role">Role</label>
-        <select id="role" name="role" value={form.role} onChange={updateField}>
-          <option value="user">User</option>
-          <option value="manager">Manager</option>
-        </select>
-        {form.role === 'user' ? (
-          <>
-            <label htmlFor="manager_id">Manager</label>
-            <select
-              id="manager_id"
-              name="manager_id"
-              value={form.manager_id}
+      <section className="panel admin-create-panel">
+        <div className="section-heading">
+          <div>
+            <h2>Create a team member</h2>
+            <p>Add an employee or manager to your organization.</p>
+          </div>
+        </div>
+        <form className="form-grid" onSubmit={onSubmit}>
+          <div className="field">
+            <label htmlFor="name">Name</label>
+            <input id="name" name="name" value={form.name} onChange={updateField} required />
+          </div>
+          <div className="field">
+            <label htmlFor="email">Email</label>
+            <input
+              id="email"
+              name="email"
+              type="email"
+              value={form.email}
               onChange={updateField}
-            >
-              <option value="">Select a manager</option>
-              {managers.map((manager) => (
-                <option key={manager.id} value={manager.id}>{manager.name}</option>
-              ))}
+              required
+            />
+          </div>
+          <div className="field">
+            <label htmlFor="password">Password</label>
+            <input
+              id="password"
+              name="password"
+              type="password"
+              minLength={6}
+              value={form.password}
+              onChange={updateField}
+              required
+            />
+          </div>
+          <div className="field">
+            <label htmlFor="role">Role</label>
+            <select id="role" name="role" value={form.role} onChange={updateField}>
+              <option value="user">User</option>
+              <option value="manager">Manager</option>
             </select>
-          </>
-        ) : null}
-        <button type="submit" disabled={submitting}>
-          {submitting ? 'Creating...' : 'Create user'}
-        </button>
-      </form>
+          </div>
+          {form.role === 'user' ? (
+            <div className="field">
+              <label htmlFor="manager_id">Manager</label>
+              <select
+                id="manager_id"
+                name="manager_id"
+                value={form.manager_id}
+                onChange={updateField}
+                required
+              >
+                <option value="">Select a manager</option>
+                {managers.map((manager) => (
+                  <option key={manager.id} value={manager.id}>{manager.name}</option>
+                ))}
+              </select>
+            </div>
+          ) : null}
+          <div className="form-actions">
+            <button className="button button-primary" type="submit" disabled={submitting}>
+              {submitting ? 'Creating...' : 'Create user'}
+            </button>
+          </div>
+        </form>
+      </section>
 
-      <h2>Users</h2>
       {users ? (
-        <table>
+        <section className="table-panel">
+          <div className="table-heading">
+            <div>
+              <h2>Team members</h2>
+              <p>Manage employee and manager assignments.</p>
+            </div>
+            <span className="table-count">{users.length}</span>
+          </div>
+          <div className="table-scroll">
+        <table className="data-table">
           <thead>
             <tr>
               <th>Name</th>
@@ -243,11 +286,12 @@ export default function AdminPage() {
               <tr key={user.id}>
                 <td>{user.name}</td>
                 <td>{user.email}</td>
-                <td>{user.role}</td>
-                <td>{user.manager_name ?? ''}</td>
+                <td><span className={`status-pill role-${user.role}`}>{user.role}</span></td>
+                <td>{user.manager_name ?? '—'}</td>
                 <td>
                   {user.role === 'user' ? (
                     <select
+                      className="manager-select"
                       aria-label={`Manager for ${user.name}`}
                       value={String(user.manager_id ?? '')}
                       disabled={reassigningId !== null}
@@ -263,7 +307,9 @@ export default function AdminPage() {
             ))}
           </tbody>
         </table>
+          </div>
+        </section>
       ) : null}
-    </main>
+    </PageShell>
   );
 }

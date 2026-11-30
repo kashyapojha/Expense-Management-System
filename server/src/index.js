@@ -30,6 +30,42 @@ function ok(_req, res) {
 
 app.get('/api/health', ok);
 
+app.post('/api/register', (req, res) => {
+  const { name, email: submittedEmail, password } = req.body ?? {};
+  const normalizedName = typeof name === 'string' ? name.trim() : '';
+  const normalizedEmail = typeof submittedEmail === 'string' ? submittedEmail.trim() : '';
+
+  if (!normalizedName) {
+    return res.status(400).json({ error: 'Name is required' });
+  }
+  if (!normalizedEmail) {
+    return res.status(400).json({ error: 'Email is required' });
+  }
+  if (typeof password !== 'string' || password.length < 6) {
+    return res.status(400).json({ error: 'Password must be at least 6 characters' });
+  }
+  if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(normalizedEmail)) {
+    return res.status(400).json({ error: 'Enter a valid email address' });
+  }
+  if (db.prepare('SELECT id FROM users WHERE lower(email) = lower(?)').get(normalizedEmail)) {
+    return res.status(400).json({ error: 'Email already exists' });
+  }
+
+  const passwordHash = bcrypt.hashSync(password, 10);
+  const result = db.prepare(`
+    INSERT INTO users (name, email, password_hash, role, manager_id)
+    VALUES (?, ?, ?, 'user', NULL)
+  `).run(normalizedName, normalizedEmail, passwordHash);
+
+  res.status(201).json({
+    id: result.lastInsertRowid,
+    name: normalizedName,
+    email: normalizedEmail,
+    role: 'user',
+    manager_id: null,
+  });
+});
+
 app.post('/api/login', (req, res) => {
   const { email, password } = req.body ?? {};
   if (!email || !password) {

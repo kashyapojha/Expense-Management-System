@@ -1,6 +1,7 @@
 import { useState } from 'react';
-import { useNavigate } from 'react-router-dom';
+import { Link, useNavigate } from 'react-router-dom';
 import { homeByRole, useAuth } from './AuthContext.jsx';
+import AuthShell from './AuthShell.jsx';
 
 export default function Login() {
   const { login } = useAuth();
@@ -21,26 +22,38 @@ export default function Login() {
   }
 
   return (
-    <main>
-      <h1>Log in</h1>
-      <form onSubmit={onSubmit}>
-        <label htmlFor="email">Email</label>
+    <AuthShell
+      eyebrow="Welcome back"
+      title="Sign in to your account"
+      description="Pick up where you left off and keep your expense requests moving."
+    >
+      {error ? <p className="alert alert-error" role="alert">{error}</p> : null}
+      <form className="stack-form" onSubmit={onSubmit}>
+        <label htmlFor="email">Email address</label>
         <input
           id="email"
           type="email"
+          autoComplete="email"
+          placeholder="you@company.com"
           value={email}
           onChange={(event) => setEmail(event.target.value)}
+          required
         />
         <label htmlFor="password">Password</label>
         <input
           id="password"
           type="password"
+          autoComplete="current-password"
+          placeholder="Enter your password"
           value={password}
           onChange={(event) => setPassword(event.target.value)}
+          required
         />
-        <button type="submit">Log in</button>
+        <button className="button button-primary" type="submit">Log in</button>
       </form>
-      {error ? <p>{error}</p> : null}
-    </main>
+      <p className="auth-switch">
+        New to Expense Management? <Link to="/register">Create an account</Link>
+      </p>
+    </AuthShell>
   );
 }

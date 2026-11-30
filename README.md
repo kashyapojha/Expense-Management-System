@@ -26,14 +26,20 @@ Copy `.env.example` to `.env` (PowerShell: `Copy-Item .env.example .env`;
 Git Bash: `cp .env.example .env`) and set `JWT_SECRET` to a strong local
 secret. `PORT` defaults to `4000`.
 
+For a clean start without demo accounts, **skip seeding** and run:
+
 ```sh
-npm run seed
 npm run dev
 ```
 
 The API is at `http://localhost:4000`; Vite serves the client at
-`http://localhost:5173`. `npm run seed` is idempotent: it creates missing demo
-accounts and sample expenses without clearing existing data.
+`http://localhost:5173`. Open `/register` to create your own employee account,
+then log in. Public sign-up always creates a `user` with no manager assigned;
+an admin must assign one before a manager can review that user's requests.
+Admin and manager accounts cannot be created through public sign-up.
+
+`npm run seed` is optional and idempotent: it creates missing demo accounts
+and sample expenses without clearing existing data.
 
 For a repeatable, richer walkthrough dataset, run `npm run seed:demo` instead
 of `npm run seed`. **Warning: `seed:demo` deletes all users and expenses in
@@ -64,6 +70,7 @@ use `from`, `to`, and `category`; the employee list also accepts `status`.
 | Method | Path | Role | Purpose |
 |---|---|---|---|
 | `GET` | `/api/health` | Public | Health check |
+| `POST` | `/api/register` | Public | Create an employee account |
 | `POST` | `/api/login` | Public | Authenticate and receive a JWT |
 | `POST` | `/api/expenses` | User | Create a pending expense |
 | `GET` | `/api/expenses/mine` | User | List the caller's expenses and filters |
@@ -102,7 +109,8 @@ assumption.
 
 - **Must** - role-based sign-in; employees create, filter, edit, withdraw, and
   view their expenses; managers see only their team's pending requests and
-  can approve or reject them; ownership and input checks protect the API.
+  can approve or reject them; public sign-up creates employee-only accounts;
+  ownership and input checks protect the API.
 - **Should** - admins create users and assign managers; dashboards show totals
   by day, category, and status with a category chart; filters and duplicate
   warnings support expense review.
