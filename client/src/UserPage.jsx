@@ -3,6 +3,7 @@ import { useNavigate } from 'react-router-dom';
 import { api } from './api.js';
 import { useAuth } from './AuthContext.jsx';
 import { EXPENSE_CATEGORIES, expenseFilterPath } from './expenseFilters.js';
+import { formatExpenseAudit } from './expenseAudit.js';
 import PageShell from './PageShell.jsx';
 
 export default function UserPage() {
@@ -337,7 +338,12 @@ export default function UserPage() {
                     <td>₹{Number(expense.amount).toFixed(2)}</td>
                     <td><span className="category-chip">{expense.category}</span></td>
                     <td>{expense.remarks}</td>
-                    <td><span className={`status-pill status-${expense.status}`}>{expense.status}</span></td>
+                    <td>
+                      <span className={`status-pill status-${expense.status}`}>{expense.status}</span>
+                      {expense.status !== 'pending' ? (
+                        <div>{formatExpenseAudit(expense)}</div>
+                      ) : null}
+                    </td>
                     <td>{expense.manager_remarks || '—'}</td>
                     <td>
                       {expense.status === 'pending' ? (

@@ -2,6 +2,8 @@ import { useEffect, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { api } from './api.js';
 import { useAuth } from './AuthContext.jsx';
+import { EXPENSE_CATEGORIES, expenseFilterPath } from './expenseFilters.js';
+import { formatExpenseAudit } from './expenseAudit.js';
 import PageShell from './PageShell.jsx';
 
 const emptyForm = {
@@ -17,7 +19,15 @@ export default function AdminPage() {
   const navigate = useNavigate();
   const [form, setForm] = useState(emptyForm);
   const [users, setUsers] = useState(null);
+  const [allExpenses, setAllExpenses] = useState(null);
   const [managers, setManagers] = useState([]);
+  const [expenseFilters, setExpenseFilters] = useState({
+    status: '',
+    category: '',
+    employee_id: '',
+    from: '',
+    to: '',
+  });
   const [insights, setInsights] = useState(null);
   const [error, setError] = useState('');
   const [submitting, setSubmitting] = useState(false);
@@ -41,9 +51,28 @@ export default function AdminPage() {
     setUsers(await api.get('/api/users'));
   }
 
+  async function loadExpenseHistory(filters = expenseFilters) {
+    const rows = await api.get(expenseFilterPath('/api/expenses/all', filters));
+    setAllExpenses(rows);
+  }
+
   useEffect(() => {
     loadAdminData().catch((err) => setError(err.message));
   }, []);
+
+  useEffect(() => {
+    let active = true;
+    api.get(expenseFilterPath('/api/expenses/all', expenseFilters))
+      .then((rows) => {
+        if (active) setAllExpenses(rows);
+      })
+      .catch((err) => {
+        if (active) setError(err.message);
+      });
+    return () => {
+      active = false;
+    };
+  }, [expenseFilters]);
 
   function onLogout() {
     logout();
@@ -66,7 +95,7 @@ export default function AdminPage() {
       await api.patch(`/api/users/${userId}/manager`, {
         manager_id: managerId === '' ? null : Number(managerId),
       });
-      await loadUsers();
+      await Promise.all([loadUsers(), loadExpenseHistory()]);
     } catch (err) {
       setError(err.message);
     } finally {
@@ -84,7 +113,7 @@ export default function AdminPage() {
         manager_id: form.role === 'user' ? Number(form.manager_id) : null,
       });
       setForm(emptyForm);
-      await loadAdminData();
+      await Promise.all([loadAdminData(), loadExpenseHistory()]);
     } catch (err) {
       setError(err.message);
     } finally {
@@ -313,6 +342,122 @@ export default function AdminPage() {
           </div>
         </section>
       ) : null}
+      <section className="panel">
+        <div className="section-heading">
+          <div>
+            <h2>All expenses</h2>
+            <p>Review expense history and decision details across the organization.</p>
+          </div>
+        </div>
+        <div className="filter-panel">
+          <div className="filter-grid">
+            <div className="field">
+              <label htmlFor="all-expenses-status">Status</label>
+              <select
+                id="all-expenses-status"
+                value={expenseFilters.status}
+                onChange={(event) => setExpenseFilters((current) => ({ ...current, status: event.target.value }))}
+              >
+                <option value="">All statuses</option>
+                <option value="pending">Pending</option>
+                <option value="approved">Approved</option>
+                <option value="rejected">Rejected</option>
+              </select>
+            </div>
+            <div className="field">
+              <label htmlFor="all-expenses-category">Category</label>
+              <select
+                id="all-expenses-category"
+                value={expenseFilters.category}
+                onChange={(event) => setExpenseFilters((current) => ({ ...current, category: event.target.value }))}
+              >
+                <option value="">All categories</option>
+                {EXPENSE_CATEGORIES.map((category) => (
+                  <option key={category} value={category}>{category}</option>
+                ))}
+              </select>
+            </div>
+            <div className="field">
+              <label htmlFor="all-expenses-employee">Employee</label>
+              <select
+                id="all-expenses-employee"
+                value={expenseFilters.employee_id}
+                onChange={(event) => setExpenseFilters((current) => ({ ...current, employee_id: event.target.value }))}
+              >
+                <option value="">All employees</option>
+                {(users ?? []).filter((user) => user.role === 'user').map((user) => (
+                  <option key={user.id} value={user.id}>{user.name} ({user.email})</option>
+                ))}
+              </select>
+            </div>
+            <div className="field">
+              <label htmlFor="all-expenses-from">From date</label>
+              <input
+                id="all-expenses-from"
+                type="date"
+                value={expenseFilters.from}
+                onChange={(event) => setExpenseFilters((current) => ({ ...current, from: event.target.value }))}
+              />
+            </div>
+            <div className="field">
+              <label htmlFor="all-expenses-to">To date</label>
+              <input
+                id="all-expenses-to"
+                type="date"
+                value={expenseFilters.to}
+                onChange={(event) => setExpenseFilters((current) => ({ ...current, to: event.target.value }))}
+              />
+            </div>
+            <button
+              className="button button-secondary"
+              type="button"
+              onClick={() => setExpenseFilters({
+                status: '',
+                category: '',
+                employee_id: '',
+                from: '',
+                to: '',
+              })}
+            >
+              Clear
+            </button>
+          </div>
+        </div>
+        {allExpenses?.length ? (
+          <div className="table-scroll">
+            <table className="data-table">
+              <thead>
+                <tr>
+                  <th>Date</th>
+                  <th>Employee</th>
+                  <th>Amount (Rs)</th>
+                  <th>Category</th>
+                  <th>Remarks</th>
+                  <th>Status</th>
+                  <th>Manager remarks</th>
+                  <th>Audit</th>
+                </tr>
+              </thead>
+              <tbody>
+                {allExpenses.map((expense) => (
+                  <tr key={expense.id}>
+                    <td>{expense.date}</td>
+                    <td>{expense.employee_name}<br />{expense.employee_email}</td>
+                    <td>Rs {Number(expense.amount).toFixed(2)}</td>
+                    <td>{expense.category}</td>
+                    <td>{expense.remarks}</td>
+                    <td><span className={`status-pill status-${expense.status}`}>{expense.status}</span></td>
+                    <td>{expense.manager_remarks || '—'}</td>
+                    <td>{formatExpenseAudit(expense)}</td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        ) : allExpenses ? (
+          <p>No expenses found</p>
+        ) : null}
+      </section>
     </PageShell>
   );
 }

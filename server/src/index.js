@@ -203,14 +203,16 @@ app.get('/api/expenses/mine', authenticate, requireRole('user'), (req, res) => {
   }
 
   const expenses = db.prepare(`
-    SELECT id, date, amount, category, remarks, status, manager_remarks, decided_at
-    FROM expenses
-    WHERE user_id = ?
-      AND (? IS NULL OR status = ?)
-      AND (? IS NULL OR date >= ?)
-      AND (? IS NULL OR date <= ?)
-      AND (? IS NULL OR category = ?)
-    ORDER BY date DESC, id DESC
+    SELECT e.id, e.date, e.amount, e.category, e.remarks, e.status,
+      e.manager_remarks, e.decided_at, d.name AS decided_by_name
+    FROM expenses e
+    LEFT JOIN users d ON d.id = e.decided_by
+    WHERE e.user_id = ?
+      AND (? IS NULL OR e.status = ?)
+      AND (? IS NULL OR e.date >= ?)
+      AND (? IS NULL OR e.date <= ?)
+      AND (? IS NULL OR e.category = ?)
+    ORDER BY e.date DESC, e.id DESC
   `).all(
     req.user.id,
     status ?? null, status ?? null,
@@ -218,6 +220,62 @@ app.get('/api/expenses/mine', authenticate, requireRole('user'), (req, res) => {
     to ?? null, to ?? null,
     category ?? null, category ?? null
   );
+  res.json(expenses);
+});
+
+app.get('/api/expenses/all', authenticate, requireRole('admin'), (req, res) => {
+  const { status, category, from, to, employee_id: employeeId } = req.query;
+  const validationError = validateExpenseFilters({ status, category, from, to });
+  if (validationError) {
+    return res.status(400).json({ error: validationError });
+  }
+  if (
+    employeeId !== undefined
+    && (
+      typeof employeeId !== 'string'
+      || !/^-?\d+$/.test(employeeId)
+      || !Number.isSafeInteger(Number(employeeId))
+    )
+  ) {
+    return res.status(400).json({ error: 'employee_id must be an integer' });
+  }
+
+  const conditions = [];
+  const params = [];
+  if (status !== undefined) {
+    conditions.push('e.status = ?');
+    params.push(status);
+  }
+  if (category !== undefined) {
+    conditions.push('e.category = ?');
+    params.push(category);
+  }
+  if (from !== undefined) {
+    conditions.push('e.date >= ?');
+    params.push(from);
+  }
+  if (to !== undefined) {
+    conditions.push('e.date <= ?');
+    params.push(to);
+  }
+  if (employeeId !== undefined) {
+    conditions.push('e.user_id = ?');
+    params.push(Number(employeeId));
+  }
+
+  const whereClause = conditions.length > 0 ? `WHERE ${conditions.join(' AND ')}` : '';
+  const expenses = db.prepare(`
+    SELECT e.id, e.date, e.amount, e.category, e.remarks, e.status,
+      e.manager_remarks, e.created_at, e.decided_at,
+      u.name AS employee_name, u.email AS employee_email,
+      m.name AS manager_name, d.name AS decided_by_name
+    FROM expenses e
+    JOIN users u ON u.id = e.user_id
+    LEFT JOIN users m ON m.id = u.manager_id
+    LEFT JOIN users d ON d.id = e.decided_by
+    ${whereClause}
+    ORDER BY e.created_at DESC, e.id DESC
+  `).all(...params);
   res.json(expenses);
 });
 
