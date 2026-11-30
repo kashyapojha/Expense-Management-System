@@ -26,12 +26,14 @@ export default function AdminPage() {
     : 0;
 
   async function loadAdminData() {
-    const [nextUsers, nextInsights] = await Promise.all([
+    const [nextUsers, nextInsights, nextManagers] = await Promise.all([
       api.get('/api/users'),
       api.get('/api/insights'),
+      api.get('/api/managers'),
     ]);
     setUsers(nextUsers);
     setInsights(nextInsights);
+    setManagers(nextManagers);
   }
 
   async function loadUsers() {
@@ -39,9 +41,7 @@ export default function AdminPage() {
   }
 
   useEffect(() => {
-    Promise.all([loadAdminData(), api.get('/api/managers')])
-      .then(([, nextManagers]) => setManagers(nextManagers))
-      .catch((err) => setError(err.message));
+    loadAdminData().catch((err) => setError(err.message));
   }, []);
 
   function onLogout() {
