@@ -1,0 +1,165 @@
+import { useEffect, useState } from 'react';
+import { useNavigate } from 'react-router-dom';
+import { api } from './api.js';
+import { useAuth } from './AuthContext.jsx';
+
+const emptyForm = {
+  name: '',
+  email: '',
+  password: '',
+  role: 'user',
+  manager_id: '',
+};
+
+export default function AdminPage() {
+  const { name, role: currentRole, logout } = useAuth();
+  const navigate = useNavigate();
+  const [form, setForm] = useState(emptyForm);
+  const [users, setUsers] = useState(null);
+  const [managers, setManagers] = useState([]);
+  const [insights, setInsights] = useState(null);
+  const [error, setError] = useState('');
+  const [submitting, setSubmitting] = useState(false);
+
+  async function loadAdminData() {
+    const [nextUsers, nextInsights] = await Promise.all([
+      api.get('/api/users'),
+      api.get('/api/insights'),
+    ]);
+    setUsers(nextUsers);
+    setInsights(nextInsights);
+  }
+
+  useEffect(() => {
+    Promise.all([loadAdminData(), api.get('/api/managers')])
+      .then(([, nextManagers]) => setManagers(nextManagers))
+      .catch((err) => setError(err.message));
+  }, []);
+
+  function onLogout() {
+    logout();
+    navigate('/login');
+  }
+
+  function updateField(event) {
+    const { name: field, value } = event.target;
+    setForm((current) => ({
+      ...current,
+      [field]: value,
+      ...(field === 'role' && value === 'manager' ? { manager_id: '' } : {}),
+    }));
+  }
+
+  async function onSubmit(event) {
+    event.preventDefault();
+    setError('');
+    setSubmitting(true);
+    try {
+      await api.post('/api/users', {
+        ...form,
+        manager_id: form.role === 'user' ? Number(form.manager_id) : null,
+      });
+      setForm(emptyForm);
+      await loadAdminData();
+    } catch (err) {
+      setError(err.message);
+    } finally {
+      setSubmitting(false);
+    }
+  }
+
+  return (
+    <main>
+      <h1>Welcome, {name} ({currentRole})</h1>
+      <button type="button" onClick={onLogout}>Logout</button>
+      {error ? <p>{error}</p> : null}
+
+      {insights ? (
+        <section>
+          <div>
+            <h2>Today's requests</h2>
+            <p>{insights.todayCount}</p>
+          </div>
+          <div>
+            <h2>Total amount</h2>
+            <p>₹{Number(insights.totalAmount).toFixed(2)}</p>
+          </div>
+          <div>
+            <h2>Pending</h2>
+            <p>{insights.pendingCount}</p>
+          </div>
+        </section>
+      ) : null}
+
+      <h2>Create user</h2>
+      <form onSubmit={onSubmit}>
+        <label htmlFor="name">Name</label>
+        <input id="name" name="name" value={form.name} onChange={updateField} />
+        <label htmlFor="email">Email</label>
+        <input
+          id="email"
+          name="email"
+          type="email"
+          value={form.email}
+          onChange={updateField}
+        />
+        <label htmlFor="password">Password</label>
+        <input
+          id="password"
+          name="password"
+          type="password"
+          value={form.password}
+          onChange={updateField}
+        />
+        <label htmlFor="role">Role</label>
+        <select id="role" name="role" value={form.role} onChange={updateField}>
+          <option value="user">User</option>
+          <option value="manager">Manager</option>
+        </select>
+        {form.role === 'user' ? (
+          <>
+            <label htmlFor="manager_id">Manager</label>
+            <select
+              id="manager_id"
+              name="manager_id"
+              value={form.manager_id}
+              onChange={updateField}
+            >
+              <option value="">Select a manager</option>
+              {managers.map((manager) => (
+                <option key={manager.id} value={manager.id}>{manager.name}</option>
+              ))}
+            </select>
+          </>
+        ) : null}
+        <button type="submit" disabled={submitting}>
+          {submitting ? 'Creating...' : 'Create user'}
+        </button>
+      </form>
+
+      <h2>Users</h2>
+      {users ? (
+        <table>
+          <thead>
+            <tr>
+              <th>Name</th>
+              <th>Email</th>
+              <th>Role</th>
+              <th>Manager name</th>
+            </tr>
+          </thead>
+          <tbody>
+            {users.map((user) => (
+              <tr key={user.id}>
+                <td>{user.name}</td>
+                <td>{user.email}</td>
+                <td>{user.role}</td>
+                <td>{user.manager_name ?? ''}</td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      ) : null}
+    </main>
+  );
+}

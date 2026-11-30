@@ -1,6 +1,6 @@
 import { BrowserRouter, Navigate, Route, Routes } from 'react-router-dom';
 import { AuthProvider, homeByRole, useAuth } from './AuthContext.jsx';
-import Dashboard from './Dashboard.jsx';
+import AdminPage from './AdminPage.jsx';
 import Login from './Login.jsx';
 import ProtectedRoute from './ProtectedRoute.jsx';
 import UserPage from './UserPage.jsx';
@@ -20,7 +20,7 @@ export default function App() {
           <Route path="/login" element={<Login />} />
           <Route
             path="/admin"
-            element={<ProtectedRoute role="admin"><Dashboard /></ProtectedRoute>}
+            element={<ProtectedRoute role="admin"><AdminPage /></ProtectedRoute>}
           />
           <Route
             path="/manager"

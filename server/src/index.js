@@ -31,8 +31,8 @@ app.post('/api/login', (req, res) => {
   }
 
   const user = db.prepare(
-    'SELECT id, name, password_hash, role FROM users WHERE email = ?'
-  ).get(email);
+    'SELECT id, name, password_hash, role FROM users WHERE lower(email) = lower(?)'
+  ).get(String(email).trim());
 
   let passwordOk = false;
   if (user) {
@@ -131,9 +131,88 @@ app.patch('/api/expenses/:id/decision', authenticate, requireRole('manager'), (r
   res.json(updated);
 });
 
-// Stubs so role wiring can be tested before the handlers exist.
-app.post('/api/users', authenticate, requireRole('admin'), ok);
-app.get('/api/insights', authenticate, requireRole('admin'), ok);
+app.post('/api/users', authenticate, requireRole('admin'), (req, res) => {
+  const { name, email: submittedEmail, password, role, manager_id: managerId } = req.body ?? {};
+  const normalizedName = typeof name === 'string' ? name.trim() : '';
+  const normalizedEmail = typeof submittedEmail === 'string' ? submittedEmail.trim() : '';
+
+  if (!normalizedName) {
+    return res.status(400).json({ error: 'Name is required' });
+  }
+  if (!normalizedEmail) {
+    return res.status(400).json({ error: 'Email is required' });
+  }
+  if (!password) {
+    return res.status(400).json({ error: 'Password is required' });
+  }
+  if (role !== 'user' && role !== 'manager') {
+    return res.status(400).json({ error: 'Role must be user or manager' });
+  }
+  if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(normalizedEmail)) {
+    return res.status(400).json({ error: 'Enter a valid email address' });
+  }
+  if (typeof password !== 'string' || password.length < 6) {
+    return res.status(400).json({ error: 'Password must be at least 6 characters' });
+  }
+  if (db.prepare('SELECT id FROM users WHERE lower(email) = lower(?)').get(normalizedEmail)) {
+    return res.status(400).json({ error: 'Email already exists' });
+  }
+
+  let assignedManagerId = null;
+  if (role === 'user') {
+    const manager = db.prepare(
+      "SELECT id FROM users WHERE id = ? AND role = 'manager'"
+    ).get(managerId);
+    if (!manager) {
+      return res.status(400).json({ error: 'Select a valid manager' });
+    }
+    assignedManagerId = manager.id;
+  }
+
+  const passwordHash = bcrypt.hashSync(password, 10);
+  const result = db.prepare(`
+    INSERT INTO users (name, email, password_hash, role, manager_id)
+    VALUES (?, ?, ?, ?, ?)
+  `).run(normalizedName, normalizedEmail, passwordHash, role, assignedManagerId);
+
+  res.status(201).json({
+    id: result.lastInsertRowid,
+    name: normalizedName,
+    email: normalizedEmail,
+    role,
+    manager_id: assignedManagerId,
+  });
+});
+
+app.get('/api/users', authenticate, requireRole('admin'), (_req, res) => {
+  const users = db.prepare(`
+    SELECT u.id, u.name, u.email, u.role, u.manager_id, m.name AS manager_name
+    FROM users u
+    LEFT JOIN users m ON m.id = u.manager_id
+    ORDER BY u.id
+  `).all();
+  res.json(users);
+});
+
+app.get('/api/managers', authenticate, requireRole('admin'), (_req, res) => {
+  const managers = db.prepare(`
+    SELECT id, name
+    FROM users
+    WHERE role = 'manager'
+    ORDER BY name, id
+  `).all();
+  res.json(managers);
+});
+
+app.get('/api/insights', authenticate, requireRole('admin'), (_req, res) => {
+  const insights = db.prepare(`
+    SELECT
+      (SELECT COUNT(*) FROM expenses WHERE date(created_at) = date('now')) AS todayCount,
+      (SELECT COALESCE(SUM(amount), 0) FROM expenses) AS totalAmount,
+      (SELECT COUNT(*) FROM expenses WHERE status = 'pending') AS pendingCount
+  `).get();
+  res.json(insights);
+});
 
 app.get('/api/admin/ping', authenticate, requireRole('admin'), ok);
 app.get('/api/manager/ping', authenticate, requireRole('manager'), ok);
