@@ -454,6 +454,60 @@ app.get('/api/managers', authenticate, requireRole('admin'), (_req, res) => {
   res.json(managers);
 });
 
+app.patch('/api/users/:id', authenticate, requireRole('admin'), (req, res) => {
+  const user = db.prepare(`
+    SELECT id, role
+    FROM users
+    WHERE id = ? AND role IN ('user', 'manager')
+  `).get(req.params.id);
+  if (!user) {
+    return res.status(404).json({ error: 'User or manager not found' });
+  }
+
+  const normalizedName = typeof req.body?.name === 'string' ? req.body.name.trim() : '';
+  const normalizedEmail = typeof req.body?.email === 'string' ? req.body.email.trim() : '';
+  if (!normalizedName) {
+    return res.status(400).json({ error: 'Name is required' });
+  }
+  if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(normalizedEmail)) {
+    return res.status(400).json({ error: 'Enter a valid email address' });
+  }
+  if (db.prepare(`
+    SELECT id FROM users
+    WHERE lower(email) = lower(?) AND id != ?
+  `).get(normalizedEmail, user.id)) {
+    return res.status(400).json({ error: 'Email already exists' });
+  }
+
+  let managerId = null;
+  if (user.role === 'user' && req.body?.manager_id !== null) {
+    if (!Number.isSafeInteger(req.body.manager_id) || req.body.manager_id < 1) {
+      return res.status(400).json({ error: 'Select a valid manager' });
+    }
+    const manager = db.prepare(
+      "SELECT id FROM users WHERE id = ? AND role = 'manager'"
+    ).get(req.body.manager_id);
+    if (!manager) {
+      return res.status(400).json({ error: 'Select a valid manager' });
+    }
+    managerId = manager.id;
+  }
+
+  db.prepare(`
+    UPDATE users
+    SET name = ?, email = ?, manager_id = ?
+    WHERE id = ?
+  `).run(normalizedName, normalizedEmail, managerId, user.id);
+
+  const updatedUser = db.prepare(`
+    SELECT u.id, u.name, u.email, u.role, u.manager_id, m.name AS manager_name
+    FROM users u
+    LEFT JOIN users m ON m.id = u.manager_id
+    WHERE u.id = ?
+  `).get(user.id);
+  res.json(updatedUser);
+});
+
 app.get('/api/insights', authenticate, requireRole('admin'), (_req, res) => {
   const insights = db.prepare(`
     SELECT

@@ -31,7 +31,9 @@ export default function AdminPage() {
   const [insights, setInsights] = useState(null);
   const [error, setError] = useState('');
   const [submitting, setSubmitting] = useState(false);
-  const [reassigningId, setReassigningId] = useState(null);
+  const [editingUserId, setEditingUserId] = useState(null);
+  const [editUserForm, setEditUserForm] = useState({ name: '', email: '', manager_id: '' });
+  const [savingUserId, setSavingUserId] = useState(null);
   const maxCategoryTotal = insights
     ? Math.max(0, ...insights.byCategory.map((row) => Number(row.total)))
     : 0;
@@ -45,10 +47,6 @@ export default function AdminPage() {
     setUsers(nextUsers);
     setInsights(nextInsights);
     setManagers(nextManagers);
-  }
-
-  async function loadUsers() {
-    setUsers(await api.get('/api/users'));
   }
 
   async function loadExpenseHistory(filters = expenseFilters) {
@@ -88,18 +86,43 @@ export default function AdminPage() {
     }));
   }
 
-  async function reassignManager(userId, managerId) {
+  function startEditingUser(user) {
     setError('');
-    setReassigningId(userId);
+    setEditingUserId(user.id);
+    setEditUserForm({
+      name: user.name,
+      email: user.email,
+      manager_id: String(user.manager_id ?? ''),
+    });
+  }
+
+  function updateEditUserField(event) {
+    const { name: field, value } = event.target;
+    setEditUserForm((current) => ({ ...current, [field]: value }));
+  }
+
+  function cancelEditingUser() {
+    setEditingUserId(null);
+    setEditUserForm({ name: '', email: '', manager_id: '' });
+  }
+
+  async function saveUser(user) {
+    setError('');
+    setSavingUserId(user.id);
     try {
-      await api.patch(`/api/users/${userId}/manager`, {
-        manager_id: managerId === '' ? null : Number(managerId),
+      await api.patch(`/api/users/${user.id}`, {
+        name: editUserForm.name,
+        email: editUserForm.email,
+        manager_id: user.role === 'user' && editUserForm.manager_id !== ''
+          ? Number(editUserForm.manager_id)
+          : null,
       });
-      await Promise.all([loadUsers(), loadExpenseHistory()]);
+      cancelEditingUser();
+      await Promise.all([loadAdminData(), loadExpenseHistory()]);
     } catch (err) {
       setError(err.message);
     } finally {
-      setReassigningId(null);
+      setSavingUserId(null);
     }
   }
 
@@ -308,32 +331,81 @@ export default function AdminPage() {
               <th>Name</th>
               <th>Email</th>
               <th>Role</th>
-              <th>Manager name</th>
-              <th>Manager assignment</th>
+              <th>Manager</th>
+              <th>Actions</th>
             </tr>
           </thead>
           <tbody>
             {users.map((user) => (
               <tr key={user.id}>
-                <td>{user.name}</td>
-                <td>{user.email}</td>
-                <td><span className={`status-pill role-${user.role}`}>{user.role}</span></td>
-                <td>{user.manager_name ?? '—'}</td>
                 <td>
-                  {user.role === 'user' ? (
+                  {editingUserId === user.id ? (
+                    <input
+                      aria-label={`Name for ${user.name}`}
+                      name="name"
+                      value={editUserForm.name}
+                      onChange={updateEditUserField}
+                    />
+                  ) : user.name}
+                </td>
+                <td>
+                  {editingUserId === user.id ? (
+                    <input
+                      aria-label={`Email for ${user.name}`}
+                      name="email"
+                      type="email"
+                      value={editUserForm.email}
+                      onChange={updateEditUserField}
+                    />
+                  ) : user.email}
+                </td>
+                <td><span className={`status-pill role-${user.role}`}>{user.role}</span></td>
+                <td>
+                  {editingUserId === user.id && user.role === 'user' ? (
                     <select
                       className="manager-select"
                       aria-label={`Manager for ${user.name}`}
-                      value={String(user.manager_id ?? '')}
-                      disabled={reassigningId !== null}
-                      onChange={(event) => reassignManager(user.id, event.target.value)}
+                      name="manager_id"
+                      value={editUserForm.manager_id}
+                      onChange={updateEditUserField}
                     >
                       <option value="">Unassigned</option>
                       {managers.map((manager) => (
                         <option key={manager.id} value={String(manager.id)}>{manager.name}</option>
                       ))}
                     </select>
-                  ) : null}
+                  ) : user.manager_name ?? '—'}
+                </td>
+                <td>
+                  {user.role !== 'admin' && editingUserId === user.id ? (
+                    <div className="action-group">
+                      <button
+                        className="button button-primary"
+                        type="button"
+                        disabled={savingUserId !== null}
+                        onClick={() => saveUser(user)}
+                      >
+                        {savingUserId === user.id ? 'Saving...' : 'Save'}
+                      </button>
+                      <button
+                        className="button button-secondary"
+                        type="button"
+                        disabled={savingUserId !== null}
+                        onClick={cancelEditingUser}
+                      >
+                        Cancel
+                      </button>
+                    </div>
+                  ) : user.role !== 'admin' ? (
+                    <button
+                      className="button button-quiet"
+                      type="button"
+                      disabled={editingUserId !== null}
+                      onClick={() => startEditingUser(user)}
+                    >
+                      Edit
+                    </button>
+                  ) : '—'}
                 </td>
               </tr>
             ))}

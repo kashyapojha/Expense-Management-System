@@ -76,6 +76,7 @@ use `from`, `to`, and `category`; the employee list also accepts `status`.
 | `POST` | `/api/users` | Admin | Create a user or manager |
 | `GET` | `/api/users` | Admin | List users and their managers |
 | `GET` | `/api/managers` | Admin | List managers for assignment |
+| `PATCH` | `/api/users/:id` | Admin | Save edits to an employee or manager profile |
 | `PATCH` | `/api/users/:id/manager` | Admin | Change an employee's manager |
 | `GET` | `/api/insights` | Admin | Get headline, category, and status totals |
 | `GET` | `/api/admin/ping` | Admin | Role-check smoke endpoint |
