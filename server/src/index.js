@@ -20,6 +20,8 @@ dotenv.config({ path: path.join(__dirname, '..', '..', '.env') });
 
 const app = express();
 const port = process.env.PORT || 4000;
+const AI_SUMMARY_COOLDOWN_MS = 10_000;
+let lastAiSummaryRequestAt = 0;
 
 app.use(cors({ origin: 'http://localhost:5173' }));
 app.use(express.json());
@@ -538,6 +540,172 @@ app.get('/api/insights', authenticate, requireRole('admin'), (_req, res) => {
   });
 
   res.json({ ...insights, byCategory, byStatus });
+});
+
+function computeAiSummaryFacts() {
+  const statusTotals = new Map(db.prepare(`
+    SELECT status, COUNT(*) AS count, COALESCE(SUM(amount), 0) AS total
+    FROM expenses
+    GROUP BY status
+  `).all().map((row) => [row.status, row]));
+  const categoryTotals = new Map(db.prepare(`
+    SELECT category, COUNT(*) AS count, COALESCE(SUM(amount), 0) AS total
+    FROM expenses
+    GROUP BY category
+  `).all().map((row) => [row.category, row]));
+
+  const totalsByStatus = ['pending', 'approved', 'rejected'].map((status) => {
+    const totals = statusTotals.get(status);
+    return {
+      status,
+      count: totals?.count ?? 0,
+      total: Number(Number(totals?.total ?? 0).toFixed(2)),
+    };
+  });
+  const totalsByCategory = EXPENSE_CATEGORIES.map((category) => {
+    const totals = categoryTotals.get(category);
+    return {
+      category,
+      count: totals?.count ?? 0,
+      total: Number(Number(totals?.total ?? 0).toFixed(2)),
+    };
+  });
+  const pendingCount = totalsByStatus.find((row) => row.status === 'pending').count;
+  const oldestPending = db.prepare(`
+    SELECT MAX(julianday('now') - julianday(created_at)) AS age_days
+    FROM expenses
+    WHERE status = 'pending'
+  `).get();
+  const decisionCounts = new Map(db.prepare(`
+    SELECT decided_by AS manager_id,
+      SUM(CASE WHEN status = 'approved' THEN 1 ELSE 0 END) AS approved_count,
+      SUM(CASE WHEN status = 'rejected' THEN 1 ELSE 0 END) AS rejected_count
+    FROM expenses
+    WHERE decided_by IS NOT NULL
+    GROUP BY decided_by
+  `).all().map((row) => [row.manager_id, row]));
+  const managers = db.prepare(`
+    SELECT id FROM users WHERE role = 'manager' ORDER BY id
+  `).all();
+  const decisionsByManager = managers.map((manager, index) => {
+    const counts = decisionCounts.get(manager.id);
+    return {
+      manager: `Manager ${index + 1}`,
+      approvedCount: counts?.approved_count ?? 0,
+      rejectedCount: counts?.rejected_count ?? 0,
+    };
+  });
+  const expenseFlags = db.prepare(`
+    SELECT e.id, e.amount, e.category, e.status,
+      julianday('now') - julianday(e.created_at) AS age_days,
+      category_totals.expense_count AS category_count,
+      category_totals.average_amount AS category_average,
+      EXISTS (
+        SELECT 1
+        FROM expenses duplicate
+        WHERE duplicate.id != e.id
+          AND duplicate.user_id = e.user_id
+          AND duplicate.amount = e.amount
+          AND duplicate.date = e.date
+      ) AS is_duplicate
+    FROM expenses e
+    JOIN (
+      SELECT category, COUNT(*) AS expense_count, AVG(amount) AS average_amount
+      FROM expenses
+      GROUP BY category
+    ) category_totals ON category_totals.category = e.category
+    ORDER BY e.created_at ASC, e.id ASC
+  `).all();
+  const flaggedRequests = [];
+  for (const expense of expenseFlags) {
+    const reasons = [];
+    if (
+      expense.category_count >= 3
+      && expense.amount > 3 * expense.category_average
+    ) {
+      reasons.push('Amount is above 3x the category average');
+    }
+    if (expense.is_duplicate) {
+      reasons.push('Same employee, amount, and date as another expense');
+    }
+    if (expense.status === 'pending' && expense.age_days > 3) {
+      reasons.push('Pending for more than 3 days');
+    }
+    if (reasons.length > 0) {
+      flaggedRequests.push({
+        id: expense.id,
+        amount: Number(Number(expense.amount).toFixed(2)),
+        category: expense.category,
+        reason: reasons.join('; '),
+      });
+      if (flaggedRequests.length === 10) break;
+    }
+  }
+
+  return {
+    totalsByStatus,
+    totalsByCategory,
+    pendingCount,
+    oldestPendingAgeDays: oldestPending.age_days === null
+      ? 0
+      : Math.floor(oldestPending.age_days),
+    decisionsByManager,
+    flaggedRequests,
+  };
+}
+
+app.get('/api/insights/ai-summary', authenticate, requireRole('admin'), async (_req, res) => {
+  const apiKey = process.env.GROQ_API_KEY;
+  const model = process.env.GROQ_MODEL;
+  if (!apiKey || !model) {
+    return res.status(503).json({ error: 'AI summary is not configured' });
+  }
+
+  const now = Date.now();
+  if (now - lastAiSummaryRequestAt < AI_SUMMARY_COOLDOWN_MS) {
+    return res.status(429).json({ error: 'Please wait a few seconds' });
+  }
+  lastAiSummaryRequestAt = now;
+
+  const facts = computeAiSummaryFacts();
+  const controller = new AbortController();
+  const timeout = setTimeout(() => controller.abort(), 15_000);
+  try {
+    const response = await fetch('https://api.groq.com/openai/v1/chat/completions', {
+      method: 'POST',
+      headers: {
+        Authorization: `Bearer ${apiKey}`,
+        'Content-Type': 'application/json',
+      },
+      body: JSON.stringify({
+        model,
+        temperature: 0.2,
+        max_tokens: 400,
+        messages: [
+          {
+            role: 'system',
+            content: 'You write a short summary for an expense administrator. Use only the numbers provided. Do not invent figures. Use at most 6 sentences, then a short list of what to review. If data is empty, say there is nothing to summarize.',
+          },
+          { role: 'user', content: JSON.stringify(facts) },
+        ],
+      }),
+      signal: controller.signal,
+    });
+    if (!response.ok) {
+      return res.status(502).json({ error: 'AI summary unavailable' });
+    }
+
+    const result = await response.json();
+    const summary = result?.choices?.[0]?.message?.content;
+    if (typeof summary !== 'string' || !summary.trim()) {
+      return res.status(502).json({ error: 'AI summary unavailable' });
+    }
+    return res.json({ summary: summary.trim(), facts });
+  } catch {
+    return res.status(502).json({ error: 'AI summary unavailable' });
+  } finally {
+    clearTimeout(timeout);
+  }
 });
 
 app.get('/api/admin/ping', authenticate, requireRole('admin'), ok);

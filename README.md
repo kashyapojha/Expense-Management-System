@@ -79,6 +79,7 @@ use `from`, `to`, and `category`; the employee list also accepts `status`.
 | `PATCH` | `/api/users/:id` | Admin | Save edits to an employee or manager profile |
 | `PATCH` | `/api/users/:id/manager` | Admin | Change an employee's manager |
 | `GET` | `/api/insights` | Admin | Get headline, category, and status totals |
+| `GET` | `/api/insights/ai-summary` | Admin | Summarize computed spending facts with Groq |
 | `GET` | `/api/admin/ping` | Admin | Role-check smoke endpoint |
 | `GET` | `/api/manager/ping` | Manager | Role-check smoke endpoint |
 | `GET` | `/api/user/ping` | User | Role-check smoke endpoint |
@@ -109,6 +110,13 @@ assumption.
 - **Should** - admins create users and assign managers; dashboards show totals
   by day, category, and status with a category chart; filters and duplicate
   warnings support expense review.
+- **AI spending summary** - admins can request an AI summary of computed
+  spending aggregates and sanitized flagged-request details. Only these facts
+  are sent to Groq; names, emails, remarks, and password data are excluded.
+  Configure `GROQ_API_KEY` and `GROQ_MODEL` in `.env`. Missing configuration
+  returns HTTP 503; an upstream error or timeout returns HTTP 502; requests
+  within the 10-second server-wide cooldown return HTTP 429. For containers,
+  inject these values at runtime; they are never built into the image.
 - **Could** - repeatable demo data and a curl-based role/ownership regression
   script.
 

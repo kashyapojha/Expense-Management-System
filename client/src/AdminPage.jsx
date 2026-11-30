@@ -29,6 +29,8 @@ export default function AdminPage() {
     to: '',
   });
   const [insights, setInsights] = useState(null);
+  const [aiSummary, setAiSummary] = useState(null);
+  const [loadingAiSummary, setLoadingAiSummary] = useState(false);
   const [error, setError] = useState('');
   const [submitting, setSubmitting] = useState(false);
   const [editingUserId, setEditingUserId] = useState(null);
@@ -52,6 +54,19 @@ export default function AdminPage() {
   async function loadExpenseHistory(filters = expenseFilters) {
     const rows = await api.get(expenseFilterPath('/api/expenses/all', filters));
     setAllExpenses(rows);
+  }
+
+  async function generateAiSummary() {
+    setError('');
+    setAiSummary(null);
+    setLoadingAiSummary(true);
+    try {
+      setAiSummary(await api.get('/api/insights/ai-summary'));
+    } catch (err) {
+      setError(err.message);
+    } finally {
+      setLoadingAiSummary(false);
+    }
   }
 
   useEffect(() => {
@@ -247,6 +262,52 @@ export default function AdminPage() {
           </section>
         </>
       ) : null}
+
+      <section className="panel">
+        <div className="section-heading">
+          <div>
+            <h2>AI summary</h2>
+            <p>Generate a short summary of spending and requests to review.</p>
+          </div>
+          <button
+            className="button button-primary"
+            type="button"
+            onClick={generateAiSummary}
+            disabled={loadingAiSummary}
+          >
+            {loadingAiSummary ? 'Generating...' : 'Generate summary'}
+          </button>
+        </div>
+        {loadingAiSummary ? <p role="status">Generating AI summary...</p> : null}
+        {aiSummary ? (
+          <>
+            <p style={{ whiteSpace: 'pre-wrap' }}>{aiSummary.summary}</p>
+            <h3>Flagged requests</h3>
+            <div className="table-scroll">
+              <table className="data-table">
+                <thead>
+                  <tr><th>ID</th><th>Amount</th><th>Category</th><th>Reason</th></tr>
+                </thead>
+                <tbody>
+                  {aiSummary.facts.flaggedRequests.length > 0 ? (
+                    aiSummary.facts.flaggedRequests.map((expense) => (
+                      <tr key={expense.id}>
+                        <td>{expense.id}</td>
+                        <td>₹{Number(expense.amount).toFixed(2)}</td>
+                        <td>{expense.category}</td>
+                        <td>{expense.reason}</td>
+                      </tr>
+                    ))
+                  ) : (
+                    <tr><td colSpan="4">No flagged requests found</td></tr>
+                  )}
+                </tbody>
+              </table>
+            </div>
+            <small>AI-generated. Check the numbers against the tables above.</small>
+          </>
+        ) : null}
+      </section>
 
       <section className="panel admin-create-panel">
         <div className="section-heading">
