@@ -20,6 +20,7 @@ export default function AdminPage() {
   const [insights, setInsights] = useState(null);
   const [error, setError] = useState('');
   const [submitting, setSubmitting] = useState(false);
+  const [reassigningId, setReassigningId] = useState(null);
 
   async function loadAdminData() {
     const [nextUsers, nextInsights] = await Promise.all([
@@ -28,6 +29,10 @@ export default function AdminPage() {
     ]);
     setUsers(nextUsers);
     setInsights(nextInsights);
+  }
+
+  async function loadUsers() {
+    setUsers(await api.get('/api/users'));
   }
 
   useEffect(() => {
@@ -48,6 +53,19 @@ export default function AdminPage() {
       [field]: value,
       ...(field === 'role' && value === 'manager' ? { manager_id: '' } : {}),
     }));
+  }
+
+  async function reassignManager(userId, managerId) {
+    setError('');
+    setReassigningId(userId);
+    try {
+      await api.patch(`/api/users/${userId}/manager`, { manager_id: Number(managerId) });
+      await loadUsers();
+    } catch (err) {
+      setError(err.message);
+    } finally {
+      setReassigningId(null);
+    }
   }
 
   async function onSubmit(event) {
@@ -146,6 +164,7 @@ export default function AdminPage() {
               <th>Email</th>
               <th>Role</th>
               <th>Manager name</th>
+              <th>Manager assignment</th>
             </tr>
           </thead>
           <tbody>
@@ -155,6 +174,20 @@ export default function AdminPage() {
                 <td>{user.email}</td>
                 <td>{user.role}</td>
                 <td>{user.manager_name ?? ''}</td>
+                <td>
+                  {user.role === 'user' ? (
+                    <select
+                      aria-label={`Manager for ${user.name}`}
+                      value={String(user.manager_id ?? '')}
+                      disabled={reassigningId !== null}
+                      onChange={(event) => reassignManager(user.id, event.target.value)}
+                    >
+                      {managers.map((manager) => (
+                        <option key={manager.id} value={String(manager.id)}>{manager.name}</option>
+                      ))}
+                    </select>
+                  ) : null}
+                </td>
               </tr>
             ))}
           </tbody>

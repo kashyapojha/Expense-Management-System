@@ -268,6 +268,32 @@ app.post('/api/users', authenticate, requireRole('admin'), (req, res) => {
   });
 });
 
+app.patch('/api/users/:id/manager', authenticate, requireRole('admin'), (req, res) => {
+  const employee = db.prepare(
+    "SELECT id FROM users WHERE id = ? AND role = 'user'"
+  ).get(req.params.id);
+  if (!employee) {
+    return res.status(400).json({ error: 'Only employees can be reassigned' });
+  }
+
+  const manager = db.prepare(
+    "SELECT id FROM users WHERE id = ? AND role = 'manager'"
+  ).get(req.body?.manager_id);
+  if (!manager) {
+    return res.status(400).json({ error: 'Select a valid manager' });
+  }
+
+  db.prepare('UPDATE users SET manager_id = ? WHERE id = ?')
+    .run(manager.id, employee.id);
+  const updatedUser = db.prepare(`
+    SELECT u.id, u.name, u.email, u.role, u.manager_id, m.name AS manager_name
+    FROM users u
+    LEFT JOIN users m ON m.id = u.manager_id
+    WHERE u.id = ?
+  `).get(employee.id);
+  res.json(updatedUser);
+});
+
 app.get('/api/users', authenticate, requireRole('admin'), (_req, res) => {
   const users = db.prepare(`
     SELECT u.id, u.name, u.email, u.role, u.manager_id, m.name AS manager_name
