@@ -3,6 +3,7 @@ import { AuthProvider, homeByRole, useAuth } from './AuthContext.jsx';
 import Dashboard from './Dashboard.jsx';
 import Login from './Login.jsx';
 import ProtectedRoute from './ProtectedRoute.jsx';
+import UserPage from './UserPage.jsx';
 
 function HomeRedirect() {
   const { token, role } = useAuth();
@@ -26,7 +27,7 @@ export default function App() {
           />
           <Route
             path="/user"
-            element={<ProtectedRoute role="user"><Dashboard /></ProtectedRoute>}
+            element={<ProtectedRoute role="user"><UserPage /></ProtectedRoute>}
           />
           <Route path="/" element={<HomeRedirect />} />
           <Route path="*" element={<Navigate to="/" replace />} />

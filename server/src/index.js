@@ -54,9 +54,37 @@ app.post('/api/login', (req, res) => {
   res.json({ token, name: user.name, role: user.role });
 });
 
+function missing(value) {
+  return value === undefined || value === null || value === '';
+}
+
+app.post('/api/expenses', authenticate, requireRole('user'), (req, res) => {
+  const { date, amount, remarks } = req.body ?? {};
+  if (missing(date) || missing(amount) || missing(remarks)) {
+    return res.status(400).json({ error: 'Date, amount and remarks are required' });
+  }
+
+  // category is NOT NULL and is not collected until later validation.
+  const info = db.prepare(`
+    INSERT INTO expenses (user_id, date, amount, category, remarks, status, created_at)
+    VALUES (?, ?, ?, '', ?, 'pending', datetime('now'))
+  `).run(req.user.id, date, amount, remarks);
+
+  const expense = db.prepare('SELECT * FROM expenses WHERE id = ?').get(info.lastInsertRowid);
+  res.status(201).json(expense);
+});
+
+app.get('/api/expenses/mine', authenticate, requireRole('user'), (req, res) => {
+  const expenses = db.prepare(`
+    SELECT id, date, amount, category, remarks, status, manager_remarks, decided_at
+    FROM expenses
+    WHERE user_id = ?
+    ORDER BY date DESC, id DESC
+  `).all(req.user.id);
+  res.json(expenses);
+});
+
 // Stubs so role wiring can be tested before the handlers exist.
-app.post('/api/expenses', authenticate, requireRole('user'), ok);
-app.get('/api/expenses/mine', authenticate, requireRole('user'), ok);
 app.get('/api/expenses/pending', authenticate, requireRole('manager'), ok);
 app.patch('/api/expenses/:id/decision', authenticate, requireRole('manager'), ok);
 app.post('/api/users', authenticate, requireRole('admin'), ok);
