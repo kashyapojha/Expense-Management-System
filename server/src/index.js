@@ -74,6 +74,54 @@ app.post('/api/expenses', authenticate, requireRole('user'), (req, res) => {
   res.status(201).json(expense);
 });
 
+function ownershipOrPendingError(id, userId) {
+  const expense = db.prepare(
+    'SELECT user_id, status FROM expenses WHERE id = ?'
+  ).get(id);
+  if (!expense || expense.user_id !== userId) {
+    return { status: 403, error: 'Not your request' };
+  }
+  if (expense.status !== 'pending') {
+    return { status: 400, error: 'Only pending requests can be changed' };
+  }
+  throw new Error('Pending expense operation changed no rows unexpectedly');
+}
+
+app.put('/api/expenses/:id', authenticate, requireRole('user'), (req, res) => {
+  const { date, amount, category, remarks } = req.body ?? {};
+  const validationError = validateExpense({ date, amount, category, remarks });
+  if (validationError) {
+    return res.status(400).json({ error: validationError });
+  }
+
+  const result = db.prepare(`
+    UPDATE expenses SET date=?, amount=?, category=?, remarks=?
+    WHERE id=? AND user_id=? AND status='pending'
+  `).run(date, amount, category, remarks.trim(), req.params.id, req.user.id);
+
+  if (result.changes === 0) {
+    const ownershipError = ownershipOrPendingError(req.params.id, req.user.id);
+    return res.status(ownershipError.status).json({ error: ownershipError.error });
+  }
+
+  const expense = db.prepare('SELECT * FROM expenses WHERE id = ?').get(req.params.id);
+  res.json(expense);
+});
+
+app.delete('/api/expenses/:id', authenticate, requireRole('user'), (req, res) => {
+  const result = db.prepare(`
+    DELETE FROM expenses
+    WHERE id=? AND user_id=? AND status='pending'
+  `).run(req.params.id, req.user.id);
+
+  if (result.changes === 0) {
+    const ownershipError = ownershipOrPendingError(req.params.id, req.user.id);
+    return res.status(ownershipError.status).json({ error: ownershipError.error });
+  }
+
+  res.json({ ok: true });
+});
+
 app.get('/api/expenses/mine', authenticate, requireRole('user'), (req, res) => {
   const { status, from, to, category } = req.query;
   const validationError = validateExpenseFilters({ status, from, to, category });

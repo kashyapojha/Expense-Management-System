@@ -15,6 +15,8 @@ export default function UserPage() {
   const [amount, setAmount] = useState('');
   const [remarks, setRemarks] = useState('');
   const [category, setCategory] = useState('');
+  const [editingId, setEditingId] = useState(null);
+  const [withdrawingId, setWithdrawingId] = useState(null);
   const [expenses, setExpenses] = useState(null);
   const [filters, setFilters] = useState({ status: '', from: '', to: '', category: '' });
   const [error, setError] = useState('');
@@ -34,26 +36,61 @@ export default function UserPage() {
     navigate('/login');
   }
 
+  function resetForm() {
+    setDate('');
+    setAmount('');
+    setRemarks('');
+    setCategory('');
+    setEditingId(null);
+  }
+
+  function editExpense(expense) {
+    setDate(expense.date);
+    setAmount(String(expense.amount));
+    setCategory(expense.category);
+    setRemarks(expense.remarks ?? '');
+    setEditingId(expense.id);
+    setError('');
+  }
+
   async function onSubmit(event) {
     event.preventDefault();
     setError('');
     setSubmitting(true);
     try {
-      await api.post('/api/expenses', {
+      const body = {
         date,
         amount: amount === '' ? '' : Number(amount),
         remarks,
         category,
-      });
-      setDate('');
-      setAmount('');
-      setRemarks('');
-      setCategory('');
+      };
+      if (editingId === null) {
+        await api.post('/api/expenses', body);
+      } else {
+        await api.put(`/api/expenses/${editingId}`, body);
+      }
+      resetForm();
       await loadExpenses(filters);
     } catch (err) {
       setError(err.message);
     } finally {
       setSubmitting(false);
+    }
+  }
+
+  async function withdrawExpense(expense) {
+    if (!window.confirm('Withdraw this pending expense?')) return;
+
+    setError('');
+    setWithdrawingId(expense.id);
+    try {
+      await api.delete(`/api/expenses/${expense.id}`);
+      if (editingId === expense.id) resetForm();
+      await loadExpenses(filters);
+    } catch (err) {
+      setError(err.message);
+    } finally {
+      setWithdrawingId(null);
     }
   }
 
@@ -97,7 +134,12 @@ export default function UserPage() {
           <option value="" disabled>Select a category</option>
           {EXPENSE_CATEGORIES.map((item) => <option key={item} value={item}>{item}</option>)}
         </select>
-        <button type="submit" disabled={submitting}>Submit</button>
+        <button type="submit" disabled={submitting}>
+          {editingId === null ? 'Submit' : 'Save changes'}
+        </button>
+        {editingId !== null ? (
+          <button type="button" onClick={resetForm}>Cancel</button>
+        ) : null}
       </form>
 
       <div>
@@ -151,6 +193,7 @@ export default function UserPage() {
               <th>Remarks</th>
               <th>Status</th>
               <th>Manager remarks</th>
+              <th>Actions</th>
             </tr>
           </thead>
           <tbody>
@@ -162,6 +205,26 @@ export default function UserPage() {
                 <td>{expense.remarks}</td>
                 <td>{expense.status}</td>
                 <td>{expense.manager_remarks}</td>
+                <td>
+                  {expense.status === 'pending' ? (
+                    <>
+                      <button
+                        type="button"
+                        disabled={withdrawingId !== null}
+                        onClick={() => editExpense(expense)}
+                      >
+                        Edit
+                      </button>
+                      <button
+                        type="button"
+                        disabled={withdrawingId !== null}
+                        onClick={() => withdrawExpense(expense)}
+                      >
+                        {withdrawingId === expense.id ? 'Withdrawing...' : 'Withdraw'}
+                      </button>
+                    </>
+                  ) : null}
+                </td>
               </tr>
             ))}
           </tbody>
