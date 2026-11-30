@@ -80,21 +80,41 @@ request POST /api/login '{"email":"admin@demo.com","password":"password123"}'
 check_status "Admin demo login" 200
 ADMIN_TOKEN=$(json_field token "$HTTP_BODY")
 
+TIMESTAMP=$(node -e 'process.stdout.write(`${Date.now()}`)')
+TMP_MANAGER_EMAIL="tmp-mgr-${TIMESTAMP}@test.com"
+TMP_USER_EMAIL="tmp-user-${TIMESTAMP}@test.com"
+
+request POST /api/users "{\"name\":\"Temporary Manager\",\"email\":\"$TMP_MANAGER_EMAIL\",\"password\":\"password123\",\"role\":\"manager\",\"manager_id\":null}" "$ADMIN_TOKEN"
+check_status "Admin creates temporary manager" 201
+TMP_MANAGER_ID=$(json_field id "$HTTP_BODY")
+if [[ -z "$TMP_MANAGER_ID" ]]; then
+  printf 'FAIL Temporary manager has an id\n'
+  failures=$((failures + 1))
+fi
+
+request POST /api/users "{\"name\":\"Temporary User\",\"email\":\"$TMP_USER_EMAIL\",\"password\":\"password123\",\"role\":\"user\",\"manager_id\":$TMP_MANAGER_ID}" "$ADMIN_TOKEN"
+check_status "Admin creates temporary user assigned to temporary manager" 201
+TMP_USER_ID=$(json_field id "$HTTP_BODY")
+if [[ -z "$TMP_USER_ID" ]]; then
+  printf 'FAIL Temporary user has an id\n'
+  failures=$((failures + 1))
+fi
+
+request POST /api/login "{\"email\":\"$TMP_MANAGER_EMAIL\",\"password\":\"password123\"}"
+check_status "Temporary manager login" 200
+TMP_MANAGER_TOKEN=$(json_field token "$HTTP_BODY")
+
+request POST /api/login "{\"email\":\"$TMP_USER_EMAIL\",\"password\":\"password123\"}"
+check_status "Temporary user login" 200
+TMP_USER_TOKEN=$(json_field token "$HTTP_BODY")
+
 request POST /api/login '{"email":"manager@demo.com","password":"password123"}'
 check_status "Manager demo login" 200
 MANAGER_TOKEN=$(json_field token "$HTTP_BODY")
 
-request POST /api/login '{"email":"manager2@demo.com","password":"password123"}'
-check_status "Second manager demo login" 200
-MANAGER2_TOKEN=$(json_field token "$HTTP_BODY")
-
 request POST /api/login '{"email":"user@demo.com","password":"password123"}'
 check_status "User demo login" 200
 USER_TOKEN=$(json_field token "$HTTP_BODY")
-
-request POST /api/login '{"email":"user2@demo.com","password":"password123"}'
-check_status "Second user demo login" 200
-USER2_TOKEN=$(json_field token "$HTTP_BODY")
 
 request GET /api/expenses/pending "" "$USER_TOKEN"
 check_status "User cannot view pending manager requests" 403
@@ -126,7 +146,7 @@ request POST /api/expenses "{\"date\":\"$TODAY\",\"amount\":12.34,\"category\":\
 check_status "Empty remarks are rejected" 400
 
 if [[ -n "$EXPENSE_ID" ]]; then
-  request PATCH "/api/expenses/$EXPENSE_ID/decision" '{"decision":"approved","remarks":""}' "$MANAGER2_TOKEN"
+  request PATCH "/api/expenses/$EXPENSE_ID/decision" '{"decision":"approved","remarks":""}' "$TMP_MANAGER_TOKEN"
   check_status "Other team's manager cannot decide the expense" 403
 
   request PATCH "/api/expenses/$EXPENSE_ID/decision" '{"decision":"approved","remarks":""}' "$MANAGER_TOKEN"
@@ -135,10 +155,10 @@ if [[ -n "$EXPENSE_ID" ]]; then
   request PATCH "/api/expenses/$EXPENSE_ID/decision" '{"decision":"approved","remarks":""}' "$MANAGER_TOKEN"
   check_status "Second decision is rejected" 400
 
-  request PUT "/api/expenses/$EXPENSE_ID" "{\"date\":\"$TODAY\",\"amount\":12.34,\"category\":\"Other\",\"remarks\":\"Wrong user edit\"}" "$USER2_TOKEN"
+  request PUT "/api/expenses/$EXPENSE_ID" "{\"date\":\"$TODAY\",\"amount\":12.34,\"category\":\"Other\",\"remarks\":\"Wrong user edit\"}" "$TMP_USER_TOKEN"
   check_status "Other user cannot edit the expense" 403
 
-  request DELETE "/api/expenses/$EXPENSE_ID" "" "$USER2_TOKEN"
+  request DELETE "/api/expenses/$EXPENSE_ID" "" "$TMP_USER_TOKEN"
   check_status "Other user cannot withdraw the expense" 403
 
   request PUT "/api/expenses/$EXPENSE_ID" "{\"date\":\"$TODAY\",\"amount\":12.34,\"category\":\"Other\",\"remarks\":\"Approved edit\"}" "$USER_TOKEN"
@@ -150,7 +170,9 @@ fi
 
 if [[ "$failures" -ne 0 ]]; then
   printf 'FAIL %s check(s) failed\n' "$failures"
+  printf 'Run npm run seed:reset to clear test data\n'
   exit 1
 fi
 
 printf 'PASS All role and ownership checks passed. Test expense id: %s\n' "$EXPENSE_ID"
+printf 'Run npm run seed:reset to clear test data\n'

@@ -63,7 +63,9 @@ export default function AdminPage() {
     setError('');
     setReassigningId(userId);
     try {
-      await api.patch(`/api/users/${userId}/manager`, { manager_id: Number(managerId) });
+      await api.patch(`/api/users/${userId}/manager`, {
+        manager_id: managerId === '' ? null : Number(managerId),
+      });
       await loadUsers();
     } catch (err) {
       setError(err.message);
@@ -297,6 +299,7 @@ export default function AdminPage() {
                       disabled={reassigningId !== null}
                       onChange={(event) => reassignManager(user.id, event.target.value)}
                     >
+                      <option value="">Unassigned</option>
                       {managers.map((manager) => (
                         <option key={manager.id} value={String(manager.id)}>{manager.name}</option>
                       ))}

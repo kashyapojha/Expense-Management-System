@@ -73,7 +73,10 @@ app.post('/api/login', (req, res) => {
   }
 
   const user = db.prepare(
-    'SELECT id, name, password_hash, role FROM users WHERE lower(email) = lower(?)'
+    `SELECT u.id, u.name, u.password_hash, u.role, u.manager_id, m.name AS manager_name
+     FROM users u
+     LEFT JOIN users m ON m.id = u.manager_id
+     WHERE lower(u.email) = lower(?)`
   ).get(String(email).trim());
 
   let passwordOk = false;
@@ -93,7 +96,13 @@ app.post('/api/login', (req, res) => {
     process.env.JWT_SECRET,
     { expiresIn: '8h' }
   );
-  res.json({ token, name: user.name, role: user.role });
+  res.json({
+    token,
+    name: user.name,
+    role: user.role,
+    manager_id: user.manager_id,
+    manager_name: user.manager_name,
+  });
 });
 
 app.post('/api/expenses', authenticate, requireRole('user'), (req, res) => {
@@ -101,6 +110,13 @@ app.post('/api/expenses', authenticate, requireRole('user'), (req, res) => {
   const validationError = validateExpense({ date, amount, remarks, category });
   if (validationError) {
     return res.status(400).json({ error: validationError });
+  }
+
+  const employee = db.prepare(
+    'SELECT manager_id FROM users WHERE id = ?'
+  ).get(req.user.id);
+  if (!employee?.manager_id) {
+    return res.status(400).json({ error: 'Ask an admin to assign a manager before submitting requests' });
   }
 
   const info = db.prepare(`
@@ -331,6 +347,15 @@ app.patch('/api/users/:id/manager', authenticate, requireRole('admin'), (req, re
   ).get(req.params.id);
   if (!employee) {
     return res.status(400).json({ error: 'Only employees can be reassigned' });
+  }
+
+  if (req.body?.manager_id === null || req.body?.manager_id === '') {
+    db.prepare('UPDATE users SET manager_id = NULL WHERE id = ?').run(employee.id);
+    return res.json({
+      id: employee.id,
+      manager_id: null,
+      manager_name: null,
+    });
   }
 
   const manager = db.prepare(

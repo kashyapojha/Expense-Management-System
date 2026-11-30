@@ -1,7 +1,13 @@
 const API_BASE = 'http://localhost:4000';
 const STORAGE_KEY = 'auth';
 
-const emptyAuth = () => ({ token: null, name: null, role: null });
+const emptyAuth = () => ({
+  token: null,
+  name: null,
+  role: null,
+  managerId: null,
+  managerName: null,
+});
 
 export function readStoredAuth() {
   try {
@@ -13,6 +19,8 @@ export function readStoredAuth() {
       token: data.token,
       name: data.name ?? null,
       role: data.role ?? null,
+      managerId: data.managerId ?? null,
+      managerName: data.managerName ?? null,
     };
   } catch {
     return emptyAuth();
@@ -24,6 +32,8 @@ export function writeStoredAuth(auth) {
     token: auth.token,
     name: auth.name,
     role: auth.role,
+    managerId: auth.managerId ?? null,
+    managerName: auth.managerName ?? null,
   }));
 }
 

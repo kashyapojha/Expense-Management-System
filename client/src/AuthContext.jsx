@@ -16,9 +16,17 @@ export function AuthProvider({ children }) {
     token: auth.token,
     name: auth.name,
     role: auth.role,
+    managerId: auth.managerId,
+    managerName: auth.managerName,
     async login(email, password) {
       const data = await api.post('/api/login', { email, password });
-      const next = { token: data.token, name: data.name, role: data.role };
+      const next = {
+        token: data.token,
+        name: data.name,
+        role: data.role,
+        managerId: data.manager_id,
+        managerName: data.manager_name,
+      };
       writeStoredAuth(next);
       setAuth(next);
       return next;
@@ -33,7 +41,7 @@ export function AuthProvider({ children }) {
 }
 
 function emptyAuth() {
-  return { token: null, name: null, role: null };
+  return { token: null, name: null, role: null, managerId: null, managerName: null };
 }
 
 export function useAuth() {

@@ -38,29 +38,23 @@ then log in. Public sign-up always creates a `user` with no manager assigned;
 an admin must assign one before a manager can review that user's requests.
 Admin and manager accounts cannot be created through public sign-up.
 
-`npm run seed` is optional and idempotent: it creates missing demo accounts
-and sample expenses without clearing existing data.
+`npm run seed` is optional and idempotent: it creates only the admin, manager,
+and user demo accounts, without clearing existing data or creating expenses.
 
-For a repeatable, richer walkthrough dataset, run `npm run seed:demo` instead
-of `npm run seed`. **Warning: `seed:demo` deletes all users and expenses in
-the local database before recreating the demo data. Do not use it on data you
-need to keep.**
+Before a clean demo or after running the role test, use `npm run seed:reset`.
+This prints a warning, deletes all users and expenses, and recreates only the
+three demo accounts below. This reset cannot preserve existing database data.
 
 ## Demo accounts
 
-These accounts are created by `npm run seed:demo`. All use the password
+These accounts are created by `npm run seed` and `npm run seed:reset`. All use the password
 `password123`.
 
 | Email | Role | Password |
 |---|---|---|
 | `admin@demo.com` | Admin | `password123` |
 | `manager@demo.com` | Manager | `password123` |
-| `manager2@demo.com` | Manager | `password123` |
 | `user@demo.com` | User | `password123` |
-| `user2@demo.com` | User | `password123` |
-| `user3@demo.com` | User | `password123` |
-| `user4@demo.com` | User | `password123` |
-| `user5@demo.com` | User | `password123` |
 
 ## API endpoints
 
@@ -146,8 +140,9 @@ bash server/test-roles.sh
 ```
 
 The script uses curl and the seeded accounts, prints a result for each check,
-and exits non-zero if any check fails. It creates and approves a marked test
-expense. Afterwards, run `npm run seed:demo` to restore the demo dataset;
-remember that this reset wipes all users and expenses.
+and exits non-zero if any check fails. It creates temporary second manager and
+user accounts and approves an expense marked `TEST: role script`. Afterwards,
+run `npm run seed:reset` to clear test data and restore the minimal demo
+accounts.
 
 See [docs/DEMO.md](docs/DEMO.md) for a timed walkthrough.

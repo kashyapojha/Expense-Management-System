@@ -6,11 +6,17 @@ import { EXPENSE_CATEGORIES, expenseFilterPath } from './expenseFilters.js';
 import PageShell from './PageShell.jsx';
 
 export default function UserPage() {
-  const { name, role, logout } = useAuth();
+  const { name, role, logout, managerId } = useAuth();
   const navigate = useNavigate();
   const [maxDate] = useState(() => {
-    const today = new Date();
-    return `${today.getFullYear()}-${String(today.getMonth() + 1).padStart(2, '0')}-${String(today.getDate()).padStart(2, '0')}`;
+    const parts = new Intl.DateTimeFormat('en-US', {
+      timeZone: 'Asia/Kolkata',
+      year: 'numeric',
+      month: '2-digit',
+      day: '2-digit',
+    }).formatToParts(new Date());
+    const values = Object.fromEntries(parts.map((part) => [part.type, part.value]));
+    return `${values.year}-${values.month}-${values.day}`;
   });
   const [date, setDate] = useState('');
   const [amount, setAmount] = useState('');
@@ -148,6 +154,11 @@ export default function UserPage() {
       onLogout={onLogout}
     >
       {error ? <p className="alert alert-error" role="alert">{error}</p> : null}
+      {!managerId ? (
+        <p className="alert alert-warning" role="status">
+          No manager is assigned yet. Ask an admin to assign a manager before submitting requests.
+        </p>
+      ) : null}
       {duplicateWarning ? (
         <div className="alert alert-warning" role="alert">
           <p>Looks like a duplicate of an existing request</p>

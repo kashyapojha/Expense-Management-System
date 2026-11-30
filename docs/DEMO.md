@@ -1,40 +1,31 @@
 # Five-minute demo script
 
-## Opening: what I built and in what order
-
-Start with the user expense flow (`aa5dcc9`), then team-scoped manager
-decisions (`7b6b68d`), then admin user management and insights (`54993c6`).
-After that I added validation and route checks (`364b344`), categories and
-filters (`cf1a33e`), edit/withdraw (`26bdd2d`), manager reassignment and
-analytics (`1de1b08`, `26ef08b`), duplicate warnings (`735f4fc`), and finally
-the role script and repeatable demo seed (`3541139`, `5b230ad`). The manager
-dropdown refresh fix is `3b76083`.
+## Opening
 
 **Say:** "I built this as vertical slices: employees submit requests,
 managers decide only on their own team's requests, and admins manage the
-organization and see the spend."
+organization and see spending."
 
 ## Pre-demo checklist
 
-- From the repository root, run `npm run seed:demo` **before** the demo. This
-  wipes the local users and expenses, then creates the eight accounts and
-  twenty sample expenses.
-- Set up `.env` with a local `JWT_SECRET`, then start both services with
-  `npm run dev`. Confirm the API at port `4000` and client at port `5173`.
-- Keep the Admin, User, and Manager logins handy. Separate browser profiles
-  avoid sharing the same `localStorage` token; otherwise log out before
-  switching roles.
-- Have Git Bash open at the repository root and keep the role-test and
-  validation curl commands below ready.
+- Run `npm run seed:reset`, start both services with `npm run dev`, and confirm
+  the API at `http://localhost:4000` and the client at
+  `http://localhost:5173`.
+- The reset leaves no expenses and no test data. The dashboard starts at
+  **0 today's requests, Rs 0 total, and 0 pending**.
+- Keep the three demo accounts ready:
+  - `admin@demo.com`
+  - `manager@demo.com`
+  - `user@demo.com`
+- All demo passwords are `password123`.
+- Use separate browser profiles or log out between roles to avoid sharing the
+  browser's authentication token.
 
-## Walkthrough
+## 1. Admin creates Amit and Riya
 
-### 1. Admin creates Amit and Riya (about 1 minute)
+Log in as `admin@demo.com`.
 
-Log in at `http://localhost:5173` as `admin@demo.com` /
-`password123`.
-
-In **Create user**, first enter:
+Create Amit as a manager:
 
 | Field | Input |
 |---|---|
@@ -43,7 +34,7 @@ In **Create user**, first enter:
 | Password | `password123` |
 | Role | `Manager` |
 
-Click **Create user**. Then create Riya:
+Create Riya as a user:
 
 | Field | Input |
 |---|---|
@@ -53,120 +44,70 @@ Click **Create user**. Then create Riya:
 | Role | `User` |
 | Manager | `Amit` |
 
-**Say:** "The admin creates the manager first, then assigns the employee to
-that manager. The manager assignment is stored on the employee."
+**Say:** "The admin creates Amit first, then assigns Riya to Amit."
 
-### 2. Riya submits two requests (about 1 minute)
+## 2. Riya submits two requests
 
-Log out and sign in as `riya@demo.com` / `password123`. Submit:
+Log in as `riya@demo.com`.
 
 | Field | First request | Second request |
 |---|---|---|
-| Date | Today's date (for this run: `2026-11-30`) | Today's date (for this run: `2026-11-30`) |
+| Date | Today's date | Today's date |
 | Amount | `850` | `430` |
 | Category | `Travel` | `Food` |
 | Remarks | `taxi to client meeting` | `client lunch` |
 
-**Say:** "The request is saved as pending under Riya's authenticated account;
-the browser does not choose the owner."
+**Say:** "The request belongs to Riya from the authenticated session; the
+browser cannot choose another owner."
 
-### 3. Amit reviews and decides (about 1 minute)
+## 3. Amit reviews and decides
 
-Log out and sign in as `amit@demo.com` / `password123`. Confirm both Riya
-requests appear in the pending list. For the `850` Travel request, enter
-`Approved for client travel` in the remarks field and click **Approve**.
-For the `430` Food request, enter
-`Please attach the receipt for review` and click **Reject**.
+Log in as `amit@demo.com`. Approve the `850` Travel request with
+`Approved for client travel`. Reject the `430` Food request with
+`Please attach the receipt for review`.
 
-**Say:** "Amit sees Riya's requests because she belongs to his team. The
-decision records the manager and remarks; rejection requires a reason."
+**Say:** "Amit sees only Riya's team requests, and rejection requires remarks."
 
-### 4. Riya verifies the result (about 30 seconds)
+## 4. Riya verifies the decisions
 
-Sign back in as Riya and show the table:
+Log in as Riya and show both results:
 
-- `850`, Travel, `taxi to client meeting` — **approved**,
-  `Approved for client travel`
-- `430`, Food, `client lunch` — **rejected**,
-  `Please attach the receipt for review`
+- `850`, Travel, **approved**
+- `430`, Food, **rejected**
 
-**Say:** "Employees can see the final status and the manager's decision
-remarks."
+## 5. Admin dashboard
 
-### 5. Admin dashboard and chart (about 45 seconds)
+Log in as Admin. After Riya's two requests, show that the dashboard reflects
+the live data:
 
-Sign back in as Admin. After the two requests have been submitted, the
-headline figures should be **3 today's requests**, **INR 7,175 total**, and
-**7 pending**. The baseline seed contains 20 expenses; Riya's two add INR
-1,280 and two requests created today.
+- Today's requests: **2**
+- Total amount: **Rs 1,280**
+- Pending review: **0**
 
-Show that the category table and chart use the same totals:
+The category table and chart should both show:
 
 | Category | Count | Total |
 |---|---:|---:|
-| Travel | 5 | INR 1,515 |
-| Food | 6 | INR 1,350 |
-| Accommodation | 4 | INR 3,520 |
-| Office | 4 | INR 570 |
-| Other | 3 | INR 220 |
+| Travel | 1 | Rs 850 |
+| Food | 1 | Rs 430 |
+| Accommodation | 0 | Rs 0 |
+| Office | 0 | Rs 0 |
+| Other | 0 | Rs 0 |
 
-The status table should show pending **7 / INR 1,590**, approved
-**9 / INR 2,995**, and rejected **6 / INR 2,590** (count / total).
+**Say:** "The chart uses the same category totals shown in the table."
 
-**Say:** "The chart is driven by the same category aggregate shown in the
-table. The dashboard's day count uses IST day boundaries."
+## 6. Role and ownership checks
 
-### 6. Role block and invalid input (about 1 minute)
-
-In Git Bash, with the server running and the demo database seeded, run:
+With the server running, run:
 
 ```sh
 bash server/test-roles.sh
 ```
 
-**Say:** "This checks protected routes, wrong roles, team ownership, and
-pending-only changes. Each check prints PASS or FAIL."
-
-The script creates and approves a marked test expense. It mutates the demo
-database, so reseed afterwards with `npm run seed:demo` if you want to restore
-the clean starting data.
-
-For a quick live validation example, use the seeded `user@demo.com` account.
-These Git Bash commands use the server's local date and expect HTTP 400 for
-each invalid request:
+The script creates temporary users and managers, checks role and ownership
+rules, and creates an expense marked `TEST: role script`. At the end, reset
+the database:
 
 ```sh
-BASE=http://localhost:4000
-TODAY=$(node -e 'const d=new Date(); console.log([d.getFullYear(),String(d.getMonth()+1).padStart(2,"0"),String(d.getDate()).padStart(2,"0")).join("-"))')
-FUTURE=$(node -e 'const d=new Date(); d.setDate(d.getDate()+1); console.log([d.getFullYear(),String(d.getMonth()+1).padStart(2,"0"),String(d.getDate()).padStart(2,"0")).join("-"))')
-TOKEN=$(curl -sS -X POST "$BASE/api/login" \
-  -H 'Content-Type: application/json' \
-  -d '{"email":"user@demo.com","password":"password123"}' |
-  node -e 'let s=""; process.stdin.on("data", c => s += c); process.stdin.on("end", () => process.stdout.write(JSON.parse(s).token))')
-
-curl -i -sS -X POST "$BASE/api/expenses" \
-  -H "Authorization: Bearer $TOKEN" -H 'Content-Type: application/json' \
-  -d "{\"date\":\"$TODAY\",\"amount\":0,\"category\":\"Travel\",\"remarks\":\"bad amount\"}"
-
-curl -i -sS -X POST "$BASE/api/expenses" \
-  -H "Authorization: Bearer $TOKEN" -H 'Content-Type: application/json' \
-  -d "{\"date\":\"$FUTURE\",\"amount\":50,\"category\":\"Travel\",\"remarks\":\"future date\"}"
-
-curl -i -sS -X POST "$BASE/api/expenses" \
-  -H "Authorization: Bearer $TOKEN" -H 'Content-Type: application/json' \
-  -d "{\"date\":\"$TODAY\",\"amount\":50,\"category\":\"Travel\",\"remarks\":\"   \"}"
+npm run seed:reset
 ```
-
-### 7. Close: assumptions, trade-offs, next steps (about 30 seconds)
-
-**Say:** "The current assumptions are one admin-assigned manager per employee,
-one currency (INR), single-level approval, and no real payments. Insights use
-IST day boundaries; the server's future-date check uses its local date, so the
-server should run in IST for consistent business-day behavior."
-
-"SQLite keeps setup simple but is not for high-concurrency production use.
-JWT in `localStorage` and minimal styling are deliberate demo trade-offs."
-
-"Next steps are receipt upload, multi-level approval, email notifications,
-audit-log UI, CSV export, a full automated test suite, PostgreSQL, Docker, and
-CI."
