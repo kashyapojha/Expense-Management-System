@@ -1,30 +1,37 @@
-import { useEffect, useState } from 'react';
-import { BrowserRouter, Route, Routes } from 'react-router-dom';
+import { BrowserRouter, Navigate, Route, Routes } from 'react-router-dom';
+import { AuthProvider, homeByRole, useAuth } from './AuthContext.jsx';
+import Dashboard from './Dashboard.jsx';
+import Login from './Login.jsx';
+import ProtectedRoute from './ProtectedRoute.jsx';
 
-function Home() {
-  const [status, setStatus] = useState('...');
-
-  useEffect(() => {
-    fetch('/api/health')
-      .then((res) => (res.ok ? res.json() : Promise.reject()))
-      .then((data) => setStatus(data.ok ? 'Server: OK' : 'Server: down'))
-      .catch(() => setStatus('Server: down'));
-  }, []);
-
-  return (
-    <main>
-      <h1>Expense Management System</h1>
-      <p>{status}</p>
-    </main>
-  );
+function HomeRedirect() {
+  const { token, role } = useAuth();
+  if (!token) return <Navigate to="/login" replace />;
+  return <Navigate to={homeByRole[role] || '/login'} replace />;
 }
 
 export default function App() {
   return (
     <BrowserRouter>
-      <Routes>
-        <Route path="/" element={<Home />} />
-      </Routes>
+      <AuthProvider>
+        <Routes>
+          <Route path="/login" element={<Login />} />
+          <Route
+            path="/admin"
+            element={<ProtectedRoute role="admin"><Dashboard /></ProtectedRoute>}
+          />
+          <Route
+            path="/manager"
+            element={<ProtectedRoute role="manager"><Dashboard /></ProtectedRoute>}
+          />
+          <Route
+            path="/user"
+            element={<ProtectedRoute role="user"><Dashboard /></ProtectedRoute>}
+          />
+          <Route path="/" element={<HomeRedirect />} />
+          <Route path="*" element={<Navigate to="/" replace />} />
+        </Routes>
+      </AuthProvider>
     </BrowserRouter>
   );
 }
