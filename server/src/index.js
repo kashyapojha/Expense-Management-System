@@ -7,6 +7,7 @@ import bcrypt from 'bcryptjs';
 import jwt from 'jsonwebtoken';
 import db from './db.js';
 import { authenticate, requireRole } from './middleware/auth.js';
+import { validateExpense } from './validation.js';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 // npm scripts run with cwd = server/, while .env lives at the repo root.
@@ -54,21 +55,18 @@ app.post('/api/login', (req, res) => {
   res.json({ token, name: user.name, role: user.role });
 });
 
-function missing(value) {
-  return value === undefined || value === null || value === '';
-}
-
 app.post('/api/expenses', authenticate, requireRole('user'), (req, res) => {
   const { date, amount, remarks } = req.body ?? {};
-  if (missing(date) || missing(amount) || missing(remarks)) {
-    return res.status(400).json({ error: 'Date, amount and remarks are required' });
+  const validationError = validateExpense({ date, amount, remarks });
+  if (validationError) {
+    return res.status(400).json({ error: validationError });
   }
 
   // category is NOT NULL and is not collected until later validation.
   const info = db.prepare(`
     INSERT INTO expenses (user_id, date, amount, category, remarks, status, created_at)
     VALUES (?, ?, ?, '', ?, 'pending', datetime('now'))
-  `).run(req.user.id, date, amount, remarks);
+  `).run(req.user.id, date, amount, remarks.trim());
 
   const expense = db.prepare('SELECT * FROM expenses WHERE id = ?').get(info.lastInsertRowid);
   res.status(201).json(expense);
@@ -104,6 +102,12 @@ app.patch('/api/expenses/:id/decision', authenticate, requireRole('manager'), (r
   const managerRemarks = typeof remarks === 'string' ? remarks.trim() : '';
   if (decision === 'rejected' && !managerRemarks) {
     return res.status(400).json({ error: 'Remarks are required when rejecting' });
+  }
+  if (remarks !== undefined && typeof remarks !== 'string') {
+    return res.status(400).json({ error: 'Remarks must be text' });
+  }
+  if (managerRemarks.length > 500) {
+    return res.status(400).json({ error: 'Remarks must be 500 characters or fewer' });
   }
 
   const expense = db.prepare(`
@@ -207,7 +211,9 @@ app.get('/api/managers', authenticate, requireRole('admin'), (_req, res) => {
 app.get('/api/insights', authenticate, requireRole('admin'), (_req, res) => {
   const insights = db.prepare(`
     SELECT
-      (SELECT COUNT(*) FROM expenses WHERE date(created_at) = date('now')) AS todayCount,
+      (SELECT COUNT(*) FROM expenses
+       WHERE date(created_at, '+5 hours', '+30 minutes')
+       = date('now', '+5 hours', '+30 minutes')) AS todayCount,
       (SELECT COALESCE(SUM(amount), 0) FROM expenses) AS totalAmount,
       (SELECT COUNT(*) FROM expenses WHERE status = 'pending') AS pendingCount
   `).get();
@@ -217,6 +223,19 @@ app.get('/api/insights', authenticate, requireRole('admin'), (_req, res) => {
 app.get('/api/admin/ping', authenticate, requireRole('admin'), ok);
 app.get('/api/manager/ping', authenticate, requireRole('manager'), ok);
 app.get('/api/user/ping', authenticate, requireRole('user'), ok);
+
+app.use((req, res) => {
+  res.status(404).json({ error: 'Not found' });
+});
+
+app.use((err, _req, res, _next) => {
+  if (res.headersSent) return;
+  if (err.type === 'entity.parse.failed') {
+    return res.status(400).json({ error: 'Invalid JSON request body' });
+  }
+  console.error(err);
+  return res.status(500).json({ error: 'Internal server error' });
+});
 
 app.listen(port, () => {
   console.log(`Server listening on ${port}`);

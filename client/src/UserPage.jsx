@@ -6,6 +6,10 @@ import { useAuth } from './AuthContext.jsx';
 export default function UserPage() {
   const { name, role, logout } = useAuth();
   const navigate = useNavigate();
+  const [maxDate] = useState(() => {
+    const today = new Date();
+    return `${today.getFullYear()}-${String(today.getMonth() + 1).padStart(2, '0')}-${String(today.getDate()).padStart(2, '0')}`;
+  });
   const [date, setDate] = useState('');
   const [amount, setAmount] = useState('');
   const [remarks, setRemarks] = useState('');
@@ -58,6 +62,7 @@ export default function UserPage() {
         <input
           id="date"
           type="date"
+          max={maxDate}
           value={date}
           onChange={(event) => setDate(event.target.value)}
         />
@@ -73,6 +78,7 @@ export default function UserPage() {
         <input
           id="remarks"
           type="text"
+          maxLength={500}
           value={remarks}
           onChange={(event) => setRemarks(event.target.value)}
         />

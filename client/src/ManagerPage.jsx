@@ -69,6 +69,7 @@ export default function ManagerPage() {
                 <td>
                   <input
                     type="text"
+                    maxLength={500}
                     value={remarks[expense.id] ?? ''}
                     onChange={(event) => setRemarks((current) => ({
                       ...current,
