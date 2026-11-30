@@ -1,4 +1,4 @@
-const API_BASE = 'http://localhost:4000';
+const API_BASE = import.meta.env.PROD ? '' : 'http://localhost:4000';
 const STORAGE_KEY = 'auth';
 
 const emptyAuth = () => ({

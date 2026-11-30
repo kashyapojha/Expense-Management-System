@@ -45,6 +45,34 @@ Before a clean demo or after running the role test, use `npm run seed:reset`.
 This prints a warning, deletes all users and expenses, and recreates only the
 three demo accounts below. This reset cannot preserve existing database data.
 
+## CI and DockerHub
+
+The GitHub Actions workflow runs dependency installation, server syntax check,
+client build, and client lint on pull requests and pushes to `main`. Successful
+pushes to `main` build and publish one combined frontend/backend image to
+DockerHub with `latest` and commit-SHA tags. No hard test suite is configured,
+and AWS deployment is not included.
+
+Add these repository Actions secrets before pushing to `main`:
+
+- `DOCKERHUB_USERNAME` - your DockerHub username.
+- `DOCKERHUB_TOKEN` - a DockerHub access token with permission to push images.
+
+The root `Dockerfile` bundles the client and server into one image; Express
+serves the built client on the same origin as the API. Run the published image
+with a runtime JWT secret and a persistent SQLite volume:
+
+```sh
+docker run -d --name expense-management-system \
+  -p 4000:4000 \
+  -e JWT_SECRET="<your-strong-secret>" \
+  -v expense-data:/data \
+  your-dockerhub-username/expense-management-system:latest
+```
+
+Open `http://localhost:4000`. The database is stored at `/data/expenses.db`
+inside the container and persists in the named volume.
+
 ## Demo accounts
 
 These accounts are created by `npm run seed` and `npm run seed:reset`. All use the password

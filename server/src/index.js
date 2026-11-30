@@ -1,5 +1,6 @@
 import path from 'path';
 import { fileURLToPath } from 'url';
+import { existsSync } from 'fs';
 import dotenv from 'dotenv';
 import express from 'express';
 import cors from 'cors';
@@ -711,6 +712,16 @@ app.get('/api/insights/ai-summary', authenticate, requireRole('admin'), async (_
 app.get('/api/admin/ping', authenticate, requireRole('admin'), ok);
 app.get('/api/manager/ping', authenticate, requireRole('manager'), ok);
 app.get('/api/user/ping', authenticate, requireRole('user'), ok);
+
+const clientDistPath = path.join(__dirname, '..', '..', 'client', 'dist');
+if (existsSync(clientDistPath)) {
+  app.use(express.static(clientDistPath));
+  app.get(/^\/(?!api(?:\/|$)).*/, (_req, res, next) => {
+    res.sendFile(path.join(clientDistPath, 'index.html'), (err) => {
+      if (err) next(err);
+    });
+  });
+}
 
 app.use((req, res) => {
   res.status(404).json({ error: 'Not found' });

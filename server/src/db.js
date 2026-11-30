@@ -4,7 +4,7 @@ import { fileURLToPath } from 'url';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 // Database file sits next to the server package so scripts work from any cwd.
-const db = new Database(path.join(__dirname, '..', 'expenses.db'));
+const db = new Database(process.env.DB_PATH || path.join(__dirname, '..', 'expenses.db'));
 
 db.pragma('foreign_keys = ON');
 
