@@ -17,6 +17,8 @@ export default function UserPage() {
   const [category, setCategory] = useState('');
   const [editingId, setEditingId] = useState(null);
   const [withdrawingId, setWithdrawingId] = useState(null);
+  const [duplicateWarning, setDuplicateWarning] = useState(false);
+  const [pendingSubmission, setPendingSubmission] = useState(null);
   const [expenses, setExpenses] = useState(null);
   const [filters, setFilters] = useState({ status: '', from: '', to: '', category: '' });
   const [error, setError] = useState('');
@@ -44,7 +46,21 @@ export default function UserPage() {
     setEditingId(null);
   }
 
+  async function saveExpense(body) {
+    if (editingId === null) {
+      await api.post('/api/expenses', body);
+    } else {
+      await api.put(`/api/expenses/${editingId}`, body);
+    }
+    resetForm();
+    setDuplicateWarning(false);
+    setPendingSubmission(null);
+    await loadExpenses(filters);
+  }
+
   function editExpense(expense) {
+    setDuplicateWarning(false);
+    setPendingSubmission(null);
     setDate(expense.date);
     setAmount(String(expense.amount));
     setCategory(expense.category);
@@ -65,17 +81,44 @@ export default function UserPage() {
         category,
       };
       if (editingId === null) {
-        await api.post('/api/expenses', body);
-      } else {
-        await api.put(`/api/expenses/${editingId}`, body);
+        let duplicate = false;
+        try {
+          const params = new URLSearchParams({ date, amount });
+          const result = await api.get(`/api/expenses/check-duplicate?${params}`);
+          duplicate = result.duplicate;
+        } catch {
+          duplicate = false;
+        }
+        if (duplicate) {
+          setPendingSubmission(body);
+          setDuplicateWarning(true);
+          return;
+        }
       }
-      resetForm();
-      await loadExpenses(filters);
+      await saveExpense(body);
     } catch (err) {
       setError(err.message);
     } finally {
       setSubmitting(false);
     }
+  }
+
+  async function submitAnyway() {
+    if (!pendingSubmission) return;
+    setError('');
+    setSubmitting(true);
+    try {
+      await saveExpense(pendingSubmission);
+    } catch (err) {
+      setError(err.message);
+    } finally {
+      setSubmitting(false);
+    }
+  }
+
+  function cancelDuplicateWarning() {
+    setDuplicateWarning(false);
+    setPendingSubmission(null);
   }
 
   async function withdrawExpense(expense) {
@@ -99,6 +142,15 @@ export default function UserPage() {
       <h1>Welcome, {name} ({role})</h1>
       <button type="button" onClick={onLogout}>Logout</button>
       {error ? <p>{error}</p> : null}
+      {duplicateWarning ? (
+        <div role="alert">
+          <p>Looks like a duplicate of an existing request</p>
+          <button type="button" onClick={cancelDuplicateWarning}>Cancel</button>
+          <button type="button" onClick={submitAnyway} disabled={submitting}>
+            Submit anyway
+          </button>
+        </div>
+      ) : null}
       <form onSubmit={onSubmit}>
         <label htmlFor="date">Date</label>
         <input
@@ -106,6 +158,7 @@ export default function UserPage() {
           type="date"
           max={maxDate}
           value={date}
+          disabled={submitting || duplicateWarning}
           onChange={(event) => setDate(event.target.value)}
         />
         <label htmlFor="amount">Amount</label>
@@ -114,6 +167,7 @@ export default function UserPage() {
           type="number"
           step="0.01"
           value={amount}
+          disabled={submitting || duplicateWarning}
           onChange={(event) => setAmount(event.target.value)}
         />
         <label htmlFor="remarks">Remarks</label>
@@ -122,6 +176,7 @@ export default function UserPage() {
           type="text"
           maxLength={500}
           value={remarks}
+          disabled={submitting || duplicateWarning}
           onChange={(event) => setRemarks(event.target.value)}
         />
         <label htmlFor="category">Category</label>
@@ -129,12 +184,13 @@ export default function UserPage() {
           id="category"
           required
           value={category}
+          disabled={submitting || duplicateWarning}
           onChange={(event) => setCategory(event.target.value)}
         >
           <option value="" disabled>Select a category</option>
           {EXPENSE_CATEGORIES.map((item) => <option key={item} value={item}>{item}</option>)}
         </select>
-        <button type="submit" disabled={submitting}>
+        <button type="submit" disabled={submitting || duplicateWarning}>
           {editingId === null ? 'Submit' : 'Save changes'}
         </button>
         {editingId !== null ? (

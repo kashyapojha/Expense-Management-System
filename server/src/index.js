@@ -9,6 +9,7 @@ import db from './db.js';
 import { authenticate, requireRole } from './middleware/auth.js';
 import {
   EXPENSE_CATEGORIES,
+  isValidDateString,
   validateExpense,
   validateExpenseFilters,
 } from './validation.js';
@@ -73,6 +74,25 @@ app.post('/api/expenses', authenticate, requireRole('user'), (req, res) => {
 
   const expense = db.prepare('SELECT * FROM expenses WHERE id = ?').get(info.lastInsertRowid);
   res.status(201).json(expense);
+});
+
+app.get('/api/expenses/check-duplicate', authenticate, requireRole('user'), (req, res) => {
+  const { date, amount: submittedAmount } = req.query;
+  if (!isValidDateString(date)) {
+    return res.status(400).json({ error: 'Enter a valid date' });
+  }
+  if (
+    typeof submittedAmount !== 'string'
+    || submittedAmount.trim() === ''
+    || !Number.isFinite(Number(submittedAmount))
+  ) {
+    return res.status(400).json({ error: 'Enter a valid amount' });
+  }
+
+  const duplicate = db.prepare(`
+    SELECT 1 FROM expenses WHERE user_id = ? AND date = ? AND amount = ?
+  `).get(req.user.id, date, Number(submittedAmount));
+  res.json({ duplicate: Boolean(duplicate) });
 });
 
 function ownershipOrPendingError(id, userId) {
