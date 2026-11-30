@@ -669,8 +669,20 @@ app.get('/api/insights/ai-summary', authenticate, requireRole('admin'), async (_
   lastAiSummaryRequestAt = now;
 
   const facts = computeAiSummaryFacts();
+  const factsJson = JSON.stringify(facts);
   const controller = new AbortController();
   const timeout = setTimeout(() => controller.abort(), 15_000);
+  let groqStatus = null;
+  let groqErrorMessage = null;
+  let finishReason = null;
+  let textEmpty = true;
+  const logGroqFailure = () => console.error({
+    groqHttpStatus: groqStatus,
+    groqErrorMessage,
+    finishReason,
+    textEmpty,
+  });
+
   try {
     const response = await fetch('https://api.groq.com/openai/v1/chat/completions', {
       method: 'POST',
@@ -681,28 +693,39 @@ app.get('/api/insights/ai-summary', authenticate, requireRole('admin'), async (_
       body: JSON.stringify({
         model,
         temperature: 0.2,
-        max_tokens: 400,
+        max_completion_tokens: 1500,
+        reasoning_effort: 'low',
         messages: [
           {
             role: 'system',
             content: 'You write a short summary for an expense administrator. Use only the numbers provided. Do not invent figures. Use at most 6 sentences, then a short list of what to review. If data is empty, say there is nothing to summarize.',
           },
-          { role: 'user', content: JSON.stringify(facts) },
+          { role: 'user', content: factsJson },
         ],
       }),
       signal: controller.signal,
     });
-    if (!response.ok) {
-      return res.status(502).json({ error: 'AI summary unavailable' });
+    groqStatus = response.status;
+    const result = await response.json();
+    const choice = result?.choices?.[0];
+    finishReason = choice?.finish_reason ?? null;
+    const summary = choice?.message?.content;
+    textEmpty = typeof summary !== 'string' || !summary.trim();
+    const upstreamErrorMessage = result?.error?.message;
+    if (typeof upstreamErrorMessage === 'string') {
+      groqErrorMessage = upstreamErrorMessage
+        .split(apiKey).join('[redacted]')
+        .split(factsJson).join('[redacted]');
     }
 
-    const result = await response.json();
-    const summary = result?.choices?.[0]?.message?.content;
-    if (typeof summary !== 'string' || !summary.trim()) {
+    if (!response.ok || textEmpty) {
+      logGroqFailure();
       return res.status(502).json({ error: 'AI summary unavailable' });
     }
+    console.log('Groq finish_reason:', finishReason);
     return res.json({ summary: summary.trim(), facts });
   } catch {
+    logGroqFailure();
     return res.status(502).json({ error: 'AI summary unavailable' });
   } finally {
     clearTimeout(timeout);
